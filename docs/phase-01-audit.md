@@ -238,7 +238,7 @@ Thời gian vẽ một khung hình, 4 người, 1920×1080, M1 Pro, đo bằng `
 ## 14. Đã làm: 8 bản đồ tỉnh thành (25/12/2026)
 
 - **Ảnh:** `docs/hinh/ban-do-moi.jpg`. **Cấu trúc:** mỗi bản đồ tự chứa mọi thứ (màu trời, địa hình, nhạc, địa danh) theo kiểu `MapArt` trong `render/maps/index.ts`. Đồ dùng chung ở `render/maps/kit.ts`. `tayninh` mượn hàm của `dalat`, `ninhthuan` của `vungtau`, `halong` của `phuquoc`.
-- **Giải đấu** vẫn 5 chặng cũ (`CUP` trong `sim/track.ts`); bản đồ mới chơi ở Đua nhanh.
+- **Giải đấu:** hai giải khai báo ở `CUPS` trong `sim/track.ts`: Năm Vùng (5 chặng cũ) và Tỉnh Thành (8 bản đồ mới). Mỗi giải lưu riêng lượt đang dở (`progress.saves`); bản lưu cũ tự chuyển thành Giải Năm Vùng.
 - **Số đo 4 người, M1 Pro (ms):** Đà Lạt 7,1, Vũng Tàu 5,2, Phú Quốc 5,7, Cần Thơ 6,0, Hạ Long 5,4, Tây Ninh 6,0, Ninh Thuận 5,8, Hà Nội 6,4.
 - **Phỏng theo, chưa đối chiếu được ảnh thật:** tượng đài Quảng trường 16 Tháng 4, cổng Mộc Bài, cổng Nghinh Phong, cổng Vườn quốc gia Phú Quốc, cảng Tuần Châu, màu Dinh Bảo Đại.
 - **Khác thật có chủ ý:** dây cầu Bãi Cháy tỏa ra hai mép để không chắn đường chạy; khoảng cách địa lý được nén lại; khe hở Cầu Hôn và Tháp Rùa phóng to cho dễ thấy.

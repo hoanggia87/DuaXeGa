@@ -1,4 +1,4 @@
-import { CUP, TRACKS } from '../../sim/track.ts';
+import { CUPS, TRACKS } from '../../sim/track.ts';
 import { Button, Layer, Pic, vars } from '../kit.tsx';
 import { Comb, Icon } from '../icons.tsx';
 import { act, useUi } from '../store.ts';
@@ -26,7 +26,7 @@ export function Home() {
       <p className="lead">Mỗi người một iPhone, cả nhà chung một màn hình.</p>
       <nav>
         <Button look="gold" size="xl" icon="play" first onClick={act.play}>Chơi</Button>
-        {p.cup && <Button size="l" icon="trophy" className="cont" onClick={act.continueCup}>Đua tiếp giải<small>Chặng {p.cup.next + 1}/{CUP} · {TRACKS[p.cup.next].name}</small></Button>}
+        {CUPS.map((c) => { const s = p.saves[c.id]; return s && <Button key={c.id} size="l" icon="trophy" className="cont" onClick={() => act.continueCup(c.id)}>Đua tiếp giải {c.name}<small>Chặng {s.next + 1}/{c.tracks.length} · {c.tracks[s.next].name}</small></Button>; })}
         <div className="pair"><Button size="l" icon="map" onClick={act.tracks}>Đường đua</Button><Button size="l" icon="gear" onClick={() => act.settings(true)}>Cài đặt</Button></div>
       </nav>
       {p.races > 0 && <div className="tally" aria-label="Thành tích"><span><Icon name="star" /><b>{stars}</b>/{max} sao</span><span><Icon name="flag" /><b>{p.wins}</b> lần về nhất</span>{p.cups > 0 && <span><Icon name="trophy" /><b>{p.cups}</b> cúp</span>}</div>}

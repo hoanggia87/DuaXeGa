@@ -1,3 +1,4 @@
+import type { CupId } from '../sim/track.ts';
 import { useSyncExternalStore } from 'react';
 import type { Cfg } from '../proto.ts';
 import type { Settings } from '../settings.ts';
@@ -21,7 +22,7 @@ export interface Ui {
   racers: Racer[]; big: string; curtain: number; result: Result | null;
 }
 export interface Actions {
-  play(): void; keyboard(): void; home(): void; back(): void; tracks(): void; continueCup(): void; start(): void;
+  play(): void; keyboard(): void; home(): void; back(): void; tracks(): void; continueCup(id: CupId): void; start(): void;
   command(slot: number, k: string, v?: string): void; choose(patch: Partial<Cfg>): void;
   pause(): void; resume(): void; skip(): void; restart(): void; lobby(): void; next(): void; nextTrack(): void;
   set(patch: Partial<Settings>): void; fullscreen(): void; settings(open: boolean): void; tick(kind: 'move' | 'ok' | 'back' | 'hover'): void; sting(kind: 'star' | 'record' | 'count', n?: number): void;

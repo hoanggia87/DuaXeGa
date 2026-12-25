@@ -88,6 +88,11 @@ export const TRACKS: TrackDef[] = [
     boxes: [0.12, 0.33, 0.56, 0.8], pads: [[0.05, 0], [0.22, 0], [0.38, 2], [0.72, -2]], jumps: [0.88], fog: [[0.27, 0.4], [0.64, 0.75]] },
   ...MORE,
 ];
-/** Giải đấu chạy 5 đường đầu; các bản đồ tỉnh thành chơi lẻ ở Đua nhanh */
-export const CUP = 5;
+/** Hai giải đấu, mỗi giải là một chuỗi chặng */
+export type CupId = 'vung' | 'tinh';
+export const CUPS: { id: CupId; name: string; note: string; tracks: TrackDef[] }[] = [
+  { id: 'vung', name: 'Năm Vùng', note: 'Đua lần lượt 5 vùng miền, cộng điểm.', tracks: TRACKS.slice(0, 5) },
+  { id: 'tinh', name: 'Tỉnh Thành', note: 'Tám chặng từ Đà Lạt ra Hà Nội, cộng điểm.', tracks: TRACKS.slice(5) },
+];
+export const cupById = (id: string) => CUPS.find((c) => c.id === id) ?? CUPS[0];
 export const trackById = (id: string) => TRACKS.find((t) => t.id === id) ?? TRACKS[0];

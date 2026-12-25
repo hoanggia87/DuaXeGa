@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Race, noInput, type Entrant, type Kart } from './sim/race.ts';
 import { DRIFT_T } from './sim/race.ts';
-import { CUP, TRACKS, trackById } from './sim/track.ts';
+import { cupById, CUPS, TRACKS, trackById, type CupId } from './sim/track.ts';
 import { ART } from './render/maps/index.ts';
 import { MINOR, PENTA, SONGS } from './audio.ts';
 for (const [k, a] of Object.entries(ART)) SONGS[k] = { ...a.song, scale: a.song.scale === 'penta' ? PENTA : MINOR };
@@ -41,14 +41,14 @@ const post = new Post(renderer);
 
 interface Player { slot: number; id: string; name: string; char: CharId; kart: KartId; /** 0 chọn tay đua, 1 chọn xe, 2 xong */ step: number; conn: boolean; x: number; b: number; latch: number; last: number; ping: number; sent: string }
 const KB = 4, players = new Map<number, Player>();
-const cfg: Cfg = load('duaxega:cfg', { mode: 'quick', track: 'saigon', diff: 'normal' }); if (!TRACKS.some((t) => t.id === cfg.track)) cfg.track = TRACKS[0].id;
+const cfg: Cfg = load('duaxega:cfg', { mode: 'quick', cup: 'vung', track: 'saigon', diff: 'normal' }); cfg.cup = cupById(cfg.cup).id; if (!TRACKS.some((t) => t.id === cfg.track)) cfg.track = TRACKS[0].id;
 let fly = 0; // số giây còn lại của phim giới thiệu đường đua, trận chưa chạy
 const saveCfg = () => save('duaxega:cfg', cfg);
 const list = () => [...players.values()].sort((a, b) => a.slot - b.slot);
 const nameOf = (p: Player) => p.name || (p.slot === KB ? (TOUCH ? 'Bạn' : 'Bàn phím') : `Người chơi ${p.slot + 1}`);
 let phase: PubState['phase'] = 'lobby', race: Race, view: View, demo = true, room = { code: '', url: '' }, acc = 0;
 let loading = false; // đang dựng đường mới: không được bước tiếp trận cũ
-let cup: { i: number; pts: Map<string, number> } | null = null, resume: number | null = null; // resume: chặng sẽ đua tiếp của giải đang dở
+let cup: { id: CupId; i: number; pts: Map<string, number> } | null = null, resume: number | null = null; // resume: chặng sẽ đua tiếp của giải đang dở
  const PTS = [10, 8, 6, 5, 4, 3, 2, 1];
 
 
@@ -68,7 +68,7 @@ const tx = (m: unknown) => ws?.send(m);
 const to = (s: number, m: unknown) => { if (s !== KB) tx({ t: 'to', s, m }); };
 function publish() {
   const hs = list().find((p) => p.conn && p.slot !== KB)?.slot ?? -1;
-  const m: PubState = { t: 's', phase, host: hs, cfg, more: !!cup && cup.i < CUP - 1, players: list().map((p) => ({ s: p.slot, name: nameOf(p), char: p.char, kart: p.kart, step: p.step, ready: p.step === 2, conn: p.conn })) };
+  const m: PubState = { t: 's', phase, host: hs, cfg, more: !!cup && cup.i < stages().length - 1, players: list().map((p) => ({ s: p.slot, name: nameOf(p), char: p.char, kart: p.kart, step: p.step, ready: p.step === 2, conn: p.conn })) };
   tx({ t: 'all', m });
 }
 function connect() {
@@ -97,7 +97,7 @@ function command(p: Player, k: string, v: string) {
   else if (k === 'ok' && phase === 'lobby') { p.step = Math.min(2, p.step + 1); at = 'play'; snd.blip(true); } else if (k === 'back' && phase === 'lobby') { p.step = Math.max(0, p.step - 1); snd.blip(false); }
   else if (k === 'pause' && phase === 'race' && !loading) return setPause(true);
   else if (host) {
-    if (k === 'mode' && MODES.some(([i]) => i === v)) { const was = demoKey(); cfg.mode = v as Cfg['mode']; resume = null; if (phase === 'lobby' && was !== demoKey()) demoSoon(); } else if (k === 'track' && TRACKS.some((t) => t.id === v)) { cfg.track = v; if (phase === 'lobby') demoSoon(); } else if (k === 'diff' && DIFFS.some(([i]) => i === v)) cfg.diff = v as Cfg['diff'];
+    if (k === 'mode' && MODES.some(([i]) => i === v)) { const was = demoKey(); cfg.mode = v as Cfg['mode']; resume = null; if (phase === 'lobby' && was !== demoKey()) demoSoon(); } else if (k === 'cup' && CUPS.some((c) => c.id === v)) act.choose({ cup: v as CupId }); else if (k === 'track' && TRACKS.some((t) => t.id === v)) { cfg.track = v; if (phase === 'lobby') demoSoon(); } else if (k === 'diff' && DIFFS.some(([i]) => i === v)) cfg.diff = v as Cfg['diff'];
     else if (k === 'start' && phase === 'lobby') return begin(); else if (k === 'resume' && phase === 'pause') return setPause(false); else if (k === 'next' && phase === 'results') return next(); else if (k === 'lobby') return toLobby(); else if (k === 'restart' && phase === 'pause') return startRace(false);
     saveCfg();
   }
@@ -162,23 +162,25 @@ function startDemo() { demo = true; const cast = bots(new Set(['ga']), 7); cast.
   hero = race.karts.find((k) => k.e.char === 'ga')!.id; race.time = -0.05; live = []; snd.play('menu'); }
 const allReady = () => players.size > 0 && list().every((p) => p.step === 2);
 function begin() {
-  if (!allReady() || loading) return; const saved = resume !== null ? progress.cup : null; botOff = saved?.bots ?? Math.floor(Math.random() * 12);
-  if (saved) cfg.diff = saved.diff; cup = cfg.mode === 'cup' ? { i: saved?.next ?? 0, pts: new Map(saved?.points) } : null; resume = null; startRace();
+  if (!allReady() || loading) return; const saved = resume !== null ? progress.saves[cfg.cup] : null; botOff = saved?.bots ?? Math.floor(Math.random() * 12);
+  if (saved) cfg.diff = saved.diff; cup = cfg.mode === 'cup' ? { id: cfg.cup, i: saved?.next ?? 0, pts: new Map(saved?.points) } : null; resume = null; startRace();
 }
 /** Điểm giải: người chơi tính theo chỗ ngồi vì có thể đổi thú giữa chừng, máy tính theo con thú */
+/** Các chặng của giải đang đua */
+const stages = () => cupById(cup?.id ?? cfg.cup).tracks;
 const cupKey = (e: Entrant) => (e.human ? `s${e.slot}` : e.char);
 /** Đua tiếp giải cũ mà đội hình đã khác: điểm của người vắng chuyển cho tay đua thế chỗ */
 function fillCup(es: Entrant[]) { if (!cup) return; const now = new Set(es.map(cupKey)), spareKeys = [...cup.pts.keys()].filter((k) => !now.has(k)); for (const e of es) if (!cup.pts.has(cupKey(e))) { const k = spareKeys.shift(); cup.pts.set(cupKey(e), k ? cup.pts.get(k)! : 0); if (k) cup.pts.delete(k); } }
 /** Mở lại giải dở thì trả đúng tay đua và xe của lần trước */
-function restorePick(p: Player) { const q = resume !== null && progress.cup?.picks[p.slot]; if (!q) return; if (!list().some((o) => o !== p && o.char === q[0])) p.char = q[0] as CharId; p.kart = q[1] as KartId; }
-const raceName = () => (cfg.mode === 'rice' ? { name: 'Giành Lúa', desc: 'Hai phút trong sân rơm, ai giữ nhiều bông lúa vàng nhất thì thắng' } : cup ? TRACKS[cup.i] : trackById(cfg.track));
-const stageName = () => (cup ? `Chặng ${cup.i + 1}/${CUP}` : '');
+function restorePick(p: Player) { const q = resume !== null && progress.saves[cfg.cup]?.picks[p.slot]; if (!q) return; if (!list().some((o) => o !== p && o.char === q[0])) p.char = q[0] as CharId; p.kart = q[1] as KartId; }
+const raceName = () => (cfg.mode === 'rice' ? { name: 'Giành Lúa', desc: 'Hai phút trong sân rơm, ai giữ nhiều bông lúa vàng nhất thì thắng' } : cup ? stages()[cup.i] : trackById(cfg.track));
+const stageName = () => (cup ? `Chặng ${cup.i + 1}/${stages().length}` : '');
 function skipFly() { fly = 0; ui.set({ intro: null, ...curtain() }); }
 function startFly() { fly = FLY_T; const n = raceName(); ui.set({ intro: { stage: stageName(), name: n.name, desc: n.desc } }); }
 interface Tally { drift: number; hits: number; items: number; top: number; from: number; lap: number }
 let live: Kart[] = [], tally = new Map<number, Tally>();
 function startRace(intro = true) {
-  const ps = list(), used = new Set<string>(ps.map((p) => p.char)), def = cup ? TRACKS[cup.i] : trackById(cfg.track); phase = 'race'; loading = true; acc = 0; fly = 0; live = [];
+  const ps = list(), used = new Set<string>(ps.map((p) => p.char)), def = cup ? stages()[cup.i] : trackById(cfg.track); phase = 'race'; loading = true; acc = 0; fly = 0; live = [];
   ui.set({ loading: { name: raceName().name, track: cfg.mode === 'rice' ? null : def.id, tip: TIPS[tipAt++ % TIPS.length], crew: ps.map((p) => p.char) }, intro: null, result: null, dialog: null, big: '', racers: [] }); refresh();
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (phase !== 'race') { loading = false; return; }
@@ -199,7 +201,7 @@ function leave(to: 'home' | 'play') {
   snd.engines([]); ui.set({ loading: null, intro: null, result: null, racers: [], big: '', dialog: null, ...curtain() }); startDemo(); refresh();
 }
 const toLobby = () => leave('play');
-function next() { if (cup && cup.i < CUP - 1) { cup.i++; startRace(); } else if (cup) toLobby(); else startRace(false); }
+function next() { if (cup && cup.i < stages().length - 1) { cup.i++; startRace(); } else if (cup) toLobby(); else startRace(false); }
 
 // ---------- Kết quả ----------
 let podium: { char: CharId; color: string }[] = [], losers: { char: CharId; kart: KartId }[] = [], shown = 0, tipAt = Math.floor(Math.random() * 4);
@@ -216,11 +218,11 @@ function facts(humans: Kart[]): Result['facts'] {
 }
 function results() {
   acc = 0; // khung hình bị khựng để dư bước, không xóa thì điểm bị cộng lặp
-  phase = 'results'; snd.engines([]); const stars0 = totalStars(), rice = race.mode === 'rice', final = !!cup && cup.i === CUP - 1, pts = cup?.pts, P = (k: Kart) => pts!.get(cupKey(k.e)) ?? 0;
+  phase = 'results'; snd.engines([]); const stars0 = totalStars(), rice = race.mode === 'rice', final = !!cup && cup.i === stages().length - 1, pts = cup?.pts, P = (k: Kart) => pts!.get(cupKey(k.e)) ?? 0;
   if (pts) race.order.forEach((k, i) => pts.set(cupKey(k.e), P(k) + PTS[i]));
-  const total = pts ? [...race.order].sort((a, b) => P(b) - P(a)) : race.order, humans = race.order.filter((k) => k.e.human), top = humans[0], rank = race.order.indexOf(top) + 1, track = cup ? TRACKS[cup.i] : trackById(cfg.track);
+  const total = pts ? [...race.order].sort((a, b) => P(b) - P(a)) : race.order, humans = race.order.filter((k) => k.e.human), top = humans[0], rank = race.order.indexOf(top) + 1, track = cup ? stages()[cup.i] : trackById(cfg.track);
   const got = record(rice ? 'rice' : track.id, rank, rice ? top.rice : top.finished, rice), champ = final ? total.find((k) => k.e.human)! : top, place = final ? total.indexOf(champ) + 1 : rank, solo = humans.length === 1;
-  if (cup) { if (final) { progress.cup = null; if (place === 1) progress.cups++; } else progress.cup = { next: cup.i + 1, points: [...cup.pts], diff: cfg.diff, bots: botOff, picks: Object.fromEntries(list().map((p) => [p.slot, [p.char, p.kart]])) }; saveProgress(); }
+  if (cup) { if (final) { delete progress.saves[cup.id]; if (place === 1) progress.cups++; } else progress.saves[cup.id] = { next: cup.i + 1, points: [...cup.pts], diff: cfg.diff, bots: botOff, picks: Object.fromEntries(list().map((p) => [p.slot, [p.char, p.kart]])) }; saveProgress(); }
   const third = race.order[2], gap = !rice && top.finished && third.finished ? top.finished - third.finished : 0, tone: Result['tone'] = place === 1 ? 'win' : place <= 3 ? 'podium' : 'lose';
   const title = final && place <= 3 && solo ? ['Vô địch!', 'Á quân!', 'Hạng ba!'][place - 1] : final && place === 1 ? 'Vô địch!' : tone === 'lose' ? (solo ? 'Sắp được rồi!' : 'Cả nhà cố lên!') : solo ? PLACE[place - 1] : place === 1 ? `${champ.e.name} thắng!` : `${champ.e.name} lên bục!`;
   const line = final ? (place === 1 ? `${champ.e.name} thắng cả giải với ${P(champ)} điểm.` : `Hạng ${place} chung cuộc với ${P(champ)} điểm.`) : tone === 'lose' ? `Hạng ${place}${gap > 0 && gap < 15 ? `, chỉ kém bục ${gap.toFixed(1).replace('.', ',')} giây` : ''}. ${TIPS[shown % TIPS.length]}` : rice ? `Giữ được ${top.rice} bông lúa vàng.` : `${track.name} trong ${top.finished ? fmt(top.finished) : 'ba vòng'}.`;
@@ -236,9 +238,9 @@ function results() {
 Object.assign(act, {
   play() { at = 'play'; refresh(); }, keyboard: () => { if (!players.has(KB)) toggleKb(); }, tracks() { at = 'tracks'; refresh(); }, back,
   home() { if (phase !== 'lobby') return leave('home'); players.delete(KB); at = 'home'; resume = null; refresh(); },
-  continueCup() { if (!progress.cup) return; resume = progress.cup.next; cfg.mode = 'cup'; cfg.diff = progress.cup.diff; at = 'play'; for (const p of list()) restorePick(p); act.choose({ track: TRACKS[resume].id }); },
+  continueCup(id) { const s = progress.saves[id]; if (!s) return; resume = s.next; cfg.mode = 'cup'; cfg.cup = id; cfg.diff = s.diff; at = 'play'; for (const p of list()) restorePick(p); act.choose({ track: cupById(id).tracks[resume].id }); },
   start: begin, command(slot, k, v = '') { const p = players.get(slot); if (p) command(p, k, v); },
-  choose(patch) { const was = demoKey(); if (patch.mode && patch.mode !== cfg.mode) resume = null; Object.assign(cfg, patch); saveCfg(); if (demoKey() !== was) demoSoon(); refresh(); },
+  choose(patch) { const was = demoKey(); if ((patch.mode && patch.mode !== cfg.mode) || (patch.cup && patch.cup !== cfg.cup)) resume = null; Object.assign(cfg, patch); if (patch.cup && resume === null) cfg.track = cupById(cfg.cup).tracks[0].id; saveCfg(); if (demoKey() !== was) demoSoon(); refresh(); },
   pause: () => { if (phase === 'race' && !loading) setPause(true); }, resume: () => { if (phase === 'pause') setPause(false); }, skip: () => { if (fly > 0) skipFly(); }, restart: () => startRace(false), lobby: toLobby, next,
   nextTrack() { if (cfg.mode === 'rice') cfg.mode = 'quick'; else cfg.track = TRACKS[(TRACKS.findIndex((t) => t.id === cfg.track) + 1) % TRACKS.length].id; saveCfg(); startRace(); },
   set(patch: Partial<Settings>) { Object.assign(settings, patch); saveSettings(); if (patch.quality) applyQuality(); if ('tilt' in patch || 'calm' in patch) applyView(); if ('music' in patch || 'sfx' in patch || 'muted' in patch) applySound(); sync(); },

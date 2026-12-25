@@ -16,7 +16,7 @@ Bàn phím: **K** thêm người chơi, mũi tên/WASD lái, **Space** drift, **
 
 Mở trang trên máy tính bảng hoặc điện thoại thì có nút chạm để lái ngay trên màn hình.
 
-Về nhất được 3 sao, nhì 2, ba 1; sao, kỷ lục và giải đấu đang dở lưu trên máy.
+Về nhất được 3 sao, nhì 2, ba 1; sao, kỷ lục và giải đấu đang dở lưu trên máy. Có hai giải: Năm Vùng (5 chặng) và Tỉnh Thành (8 chặng), mỗi giải giữ riêng một lượt đang dở.
 
 ## Mẹo
 - Giữ DRIFT khi đang rẽ. Tia lửa đổi xanh → cam → hồng, nhả ra để vọt.
@@ -36,9 +36,9 @@ Về nhất được 3 sao, nhì 2, ba 1; sao, kỷ lục và giải đấu đan
 | `server` | Phục vụ web và chuyển tiếp WebSocket |
 | `ios` | App SwiftUI |
 
-`npm test` kiểm tra luật đua. Khi server đang chạy: `node tools/flow.mjs <thư mục ảnh>`, `node tools/pad.mjs <thư mục ảnh>`, `node tools/e2e.mjs <thư mục ảnh> <số người> <saigon|benthanh|hoian|mientay|taybac> <quick|rice>`. Giao diện: `node tools/screens.mjs <thư mục ảnh> [rộng] [cao] [touch|-] [xl]` chụp mọi màn hình, `tools/settings.mjs` thử từng cài đặt, `tools/resume.mjs` thử đua tiếp giải. Đổi hình nhân vật thì chạy lại `node tools/portraits.mjs`.
+`npm test` kiểm tra luật đua. Khi server đang chạy: `node tools/flow.mjs <thư mục ảnh> [vung|tinh]`, `node tools/pad.mjs <thư mục ảnh>`, `node tools/e2e.mjs <thư mục ảnh> <số người> <saigon|benthanh|hoian|mientay|taybac> <quick|rice>`. Giao diện: `node tools/screens.mjs <thư mục ảnh> [rộng] [cao] [touch|-] [xl]` chụp mọi màn hình, `tools/settings.mjs` thử từng cài đặt, `tools/resume.mjs <thư mục ảnh> [vung|tinh]` thử đua tiếp giải. Đổi hình nhân vật thì chạy lại `node tools/portraits.mjs`.
 
-13 đường đua: Sài Gòn, Chợ Bến Thành, Phố Cổ Hội An, Miền Tây, Đèo Tây Bắc (5 chặng của Giải đấu), Đà Lạt, Vũng Tàu, Phú Quốc, Cần Thơ, Hạ Long, Tây Ninh, Ninh Thuận, Hà Nội. Thêm bản đồ mới: một tệp trong `game/src/sim/tracks/`, một tệp trong `game/src/render/maps/`, khai báo ở hai tệp `index.ts`, xem nhanh bằng `node tools/map.mjs <đường> <ảnh.jpg>`. Sửa cảnh đường đua xong thì chạy `node tools/tracks.mjs` để chụp lại ảnh thẻ chọn đường.
+13 đường đua: Sài Gòn, Chợ Bến Thành, Phố Cổ Hội An, Miền Tây, Đèo Tây Bắc (5 chặng của Giải Năm Vùng), Đà Lạt, Vũng Tàu, Phú Quốc, Cần Thơ, Hạ Long, Tây Ninh, Ninh Thuận, Hà Nội (8 chặng của Giải Tỉnh Thành). Danh sách giải ở `CUPS` trong `game/src/sim/track.ts`. Thêm bản đồ mới: một tệp trong `game/src/sim/tracks/`, một tệp trong `game/src/render/maps/`, khai báo ở hai tệp `index.ts`, xem nhanh bằng `node tools/map.mjs <đường> <ảnh.jpg>`. Sửa cảnh đường đua xong thì chạy `node tools/tracks.mjs` để chụp lại ảnh thẻ chọn đường.
 
 `node tools/bench.mjs 4` đo thời gian vẽ của card đồ họa (đóng các bài thử khác trước khi đo). `tools/profile.mjs` soi vật nào tốn nhất, `tools/robust.mjs <thư mục ảnh>` thử độ bền, `tools/sound.mjs` đo tín hiệu âm thanh, `tools/art.mjs <thư mục ảnh>` chụp cố định góc để so trước và sau khi sửa hình.
 

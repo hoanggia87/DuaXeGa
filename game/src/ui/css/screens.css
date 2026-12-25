@@ -102,6 +102,17 @@
 /* 13 thẻ đường: màn rất rộng xếp một hàng; màn gần vuông thì sao xuống dòng để tên không bị cắt */
 @media (min-aspect-ratio: 21/10) and (min-height: 600px) { .tracks:not(.all) { grid-template-columns: repeat(13, minmax(0, 1fr)); } .tracks:not(.all) .track > span { flex-direction: column; align-items: flex-start; gap: 0; } }
 @media (min-aspect-ratio: 12/10) and (max-aspect-ratio: 17/10) and (min-height: 600px) { .tracks:not(.all) .track > span { flex-direction: column; align-items: flex-start; gap: 0; } }
+/* Giải Tỉnh Thành: tám thẻ một hàng */
+.tracks.n8 { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .8rem; } .tracks.n8 .track > span { font-size: 1.02rem; padding-inline: .35rem; } .tracks.n8 .stars { font-size: .82em; }
 /* Ô thứ 14 của lưới thẻ là chỗ quét mã, để bảng bên phải đủ chỗ cho 4 người */
 .scanin { display: none; }
 @media (min-aspect-ratio: 12/10) and (max-aspect-ratio: 209/100) and (min-height: 600px) { .scanin { display: flex; align-items: center; gap: .6rem; min-width: 0; padding: .3rem .5rem .3rem .3rem; border-radius: 1.25rem; background: rgb(255 248 232/.1); color: #fff; font-weight: 700; line-height: 1.2; } .scanin small { min-width: 0; font-size: .95rem; } .scanin .qr { flex: none; width: 6.400rem; height: 6.400rem; padding: .2rem; border-radius: .9rem; } .scanin .qr img { width: 100%; height: 100%; border-radius: .6rem; } .tracks:not(.all) ~ .plan .add { display: none; } }
+/* Có thêm hàng chọn giải thì bỏ nhãn cho đủ chỗ hiện người chơi; nút đã tự nói rõ */
+.plan.cup .field label { display: none; } .plan.cup { gap: .75rem; } .plan.cup .note { margin: 0; }
+@media (min-aspect-ratio: 19/10) and (min-height: 600px) { .tracks.all .track img { aspect-ratio: 2.75; } }
+/* Màn giải đấu: mã QR đứng cuối hàng thẻ, vì cột phải có thêm hàng chọn giải */
+@media (min-aspect-ratio: 12/10) and (min-height: 600px) { .tracks.all:has(.scanin) { grid-template-columns: repeat(5, minmax(0, 1fr)) auto; } .tracks.n8:has(.scanin) { grid-template-columns: repeat(8, minmax(0, 1fr)) auto; }
+  .tracks.all .scanin { display: flex; flex-direction: column; justify-content: center; gap: .2rem; padding: .3rem; border-radius: 1.25rem; background: rgb(255 248 232/.1); color: #fff; font-weight: 700; text-align: center; } .tracks.all .scanin small { width: 7rem; font-size: .85rem; line-height: 1.1; } .tracks.all .scanin .qr { flex: none; width: 6.400rem; height: 6.400rem; padding: .2rem; border-radius: .9rem; } .tracks.all .scanin .qr img { width: 100%; height: 100%; border-radius: .6rem; } .tracks.all ~ .plan .add { display: none; }
+  .tracks.all .track > span { flex-direction: column; align-items: flex-start; gap: 0; } }
+/* iPhone nhỏ có hai giải đang dở: nhường chỗ của dòng thành tích */
+@media (orientation: portrait) and (max-height: 720px) { .home-main:has(.cont + .cont) .tally { display: none; } }

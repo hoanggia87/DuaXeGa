@@ -1,13 +1,15 @@
 import { load, save } from './storage.ts';
 import type { Cfg } from './proto.ts';
+import type { CupId } from './sim/track.ts';
 
 export interface TrackRecord { stars: number; best: number }
 /** Giải đấu đang dở: chặng kế tiếp, điểm từng tay đua và lựa chọn của người chơi */
 export interface SavedCup { next: number; points: [string, number][]; diff: Cfg['diff']; bots: number; picks: Record<number, [string, string]> }
-export interface Progress { races: number; wins: number; cups: number; tracks: Record<string, TrackRecord>; cup: SavedCup | null }
+export interface Progress { races: number; wins: number; cups: number; tracks: Record<string, TrackRecord>; /** Mỗi giải giữ riêng một lượt đang dở */ saves: Partial<Record<CupId, SavedCup>>; /** Bản lưu kiểu cũ, chỉ có một giải */ cup?: SavedCup | null }
 
 const KEY = 'duaxega:progress';
-export const progress: Progress = load<Progress>(KEY, { races: 0, wins: 0, cups: 0, tracks: {}, cup: null });
+export const progress: Progress = load<Progress>(KEY, { races: 0, wins: 0, cups: 0, tracks: {}, saves: {} });
+if (progress.cup) progress.saves = { vung: progress.cup, ...progress.saves }; delete progress.cup;
 export const saveProgress = () => save(KEY, progress);
 /** Nhất 3 sao, nhì 2 sao, ba 1 sao */
 export const starsFor = (rank: number) => Math.max(0, 4 - rank);
