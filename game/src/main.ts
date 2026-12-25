@@ -10,6 +10,7 @@ import { View, TIER, FLY_T } from './render/view.ts';
 import { GRADES } from './render/world.ts';
 import { NEUTRAL, Post, type Shot } from './render/soft.ts';
 import { makeKart } from './render/animals.ts';
+import { Actor } from './render/actor.ts';
 import { MODELS } from './render/items.ts';
 import { matte } from './render/mesher.ts';
 import { Audio } from './audio.ts';
@@ -263,8 +264,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pha
 function portraits() {
   const out: Record<string, string> = {}; renderer.setPixelRatio(1); renderer.setSize(384, 384, false); renderer.setRenderTarget(null); renderer.setClearColor(0, 0); renderer.toneMappingExposure = 1;
   const snap = (key: string, v: ReturnType<typeof makeKart>, y: number, d: number, at: number, ry: number) => { const s = new THREE.Scene(); s.environment = view.world.env.texture; s.environmentIntensity = 0.6; s.add(v.root, new THREE.HemisphereLight('#ffffff', '#c8a890', 2)); const l = new THREE.DirectionalLight('#fff4dd', 2.8); l.position.set(3, 5, 6); s.add(l); v.root.rotation.y = ry; const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 50); cam.position.set(0, y, d); cam.lookAt(0, at, 0); renderer.render(s, cam); out[key] = canvas.toDataURL('image/png'); };
-  for (const c of CHARACTERS) { const v = makeKart(c.id); v.hold('paws'); v.chassis.visible = false; v.feet.visible = true; v.wheels.forEach((w) => (w.visible = false)); snap('chars/' + c.id, v, 2, c.id === 'rong' ? 7.1 : 6.5, c.id === 'rong' ? 1.7 : 1.58, 0.35); }
-  for (const k of KARTS) { const v = makeKart('ga', k.id); if (v.bike) v.grip.visible = false; else v.hold('wheel'); v.body.visible = v.head.visible = v.feet.visible = false; v.wheels[0].rotation.y = v.wheels[1].rotation.y = 0.3; snap('karts/' + k.id, v, v.bike ? 2.2 : 3.4, v.bike ? 7.5 : 9.3, k.id === 'xichlo' ? 1.15 : k.id === 'cua' || k.id === 'voi' ? 0.95 : 0.72, v.bike ? 1.05 : 0.7); } 
+  for (const c of CHARACTERS) { const v = makeKart(c.id), a = new Actor(v, 0); v.stand(); a.standing = true; a.set('stand', 1); a.snap(); const tall = c.id === 'rong' || c.id === 'ngua'; snap('chars/' + c.id, v, 2, tall ? 7.2 : 6.6, tall ? 1.66 : 1.55, 0.35); }
+  for (const k of KARTS) { const v = makeKart('ga', k.id); v.body.visible = v.head.visible = false; for (const o of v.legs) o.visible = false; v.wheels[0].rotation.y = v.wheels[1].rotation.y = 0.3; snap('karts/' + k.id, v, v.bike ? 2.2 : 3.4, v.bike ? 7.5 : 9.3, k.id === 'xichlo' ? 1.15 : k.id === 'cua' || k.id === 'voi' ? 0.95 : 0.72, v.bike ? 1.05 : 0.7); } 
   // Biểu tượng món đồ: cùng một khối 3D như trong đường đua, tự canh cho vừa khung
   renderer.setSize(192, 192, false); for (const [id, f] of Object.entries(MODELS)) { const s = new THREE.Scene(), o = new THREE.Mesh(f(), matte), b = (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere!), g = new THREE.Group(); o.position.copy(b.center).negate(); if (id === 'bun') o.scale.y = 1.4; g.add(o); g.rotation.set(id === 'lua' ? 0.1 : id === 'non' ? 0.42 : id === 'bun' ? 0.75 : 0.42, id === 'vit' ? 0.62 : id === 'qua' ? 0.6 : 0.2, id === 'non' ? -0.2 : id === 'mia' ? -0.1 : 0); s.environment = view.world.env.texture; s.environmentIntensity = 0.7; s.add(g, new THREE.HemisphereLight('#ffffff', '#d8b8a0', 2)); const l = new THREE.DirectionalLight('#fff4dd', 2.8); l.position.set(-3, 5, 6); s.add(l); const cam = new THREE.PerspectiveCamera(20, 1, 0.1, 60); cam.position.z = b.radius * (id === 'bun' ? 5.6 : id === 'dua' ? 6.6 : 6); renderer.render(s, cam); out['items/' + id] = canvas.toDataURL('image/png'); } size(); return out;
 }
@@ -276,6 +277,6 @@ async function bench(id: string, n: number) {
   post.grade(GRADES[view.world.th]); for (let k = 0; k < 5; k++) { for (let i = 0; i < 60 * (k ? 5 : 8); i++) { race.step(STEP); race.evs = []; if (i % 6 === 0) { view.update(0.1, 1); for (let q = 0; q < n; q++) view.camera(q, 1, 0.1, 1); } } for (let i = 0; i < 6; i++) draw(STEP); flush(); renderer.info.autoReset = false; renderer.info.reset(); draw(STEP); tris += renderer.info.render.triangles / 5; calls += renderer.info.render.calls / 5; flush(); const t = performance.now(); for (let i = 0; i < 24; i++) draw(STEP); flush(); T.push((performance.now() - t) / 24); await new Promise((r) => setTimeout(r, 60)); }
   const q = [...T].sort((a, b) => a - b); return { ms: q.reduce((a, b) => a + b) / 5, lo: q[0], hi: q[4], tris, calls: Math.round(calls), build: made };
 }
-Object.assign(window, { __g: { makeKart, bench, portraits, players, command, post, THREE, get view() { return view; }, stats, renderer, get race() { return race; }, get phase() { return phase; }, get code() { return room.code; }, get scale() { return scale; } } });
+Object.assign(window, { __g: { makeKart, Actor, bench, portraits, players, command, post, THREE, get view() { return view; }, stats, renderer, get race() { return race; }, get phase() { return phase; }, get code() { return room.code; }, get scale() { return scale; } } });
 // Biển hiệu trong cảnh vẽ bằng canvas nên phải có phông trước khi dựng đường
 void Promise.race([Promise.all(['Đường ế', 'DUA', 'Ăơ'].map((s) => document.fonts.load('800 40px "Baloo 2"', s))), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}).then(() => { startDemo(); lobby(); connect(); requestAnimationFrame(loop); });

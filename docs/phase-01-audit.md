@@ -189,3 +189,12 @@ Thời gian vẽ một khung hình, 4 người, 1920×1080, M1 Pro, đo bằng `
 - **Tối ưu:** vật ở xa không vẽ. Chưa làm: mức chất lượng Thấp/Vừa/Cao tự chọn và dựng cảnh theo từng phần.
 - **App iOS:** giữ nguyên giao diện, chỉ cập nhật ảnh nhân vật, xe và đường đua.
 - **Chưa thử:** iPhone thật, máy M1 thường, chưa nghe thử âm thanh thật.
+
+## 9. Đã làm: Phase 03, nhân vật và đồ vật (25/12/2026)
+
+- **Mô hình:** dự án không có tệp GLB, bộ xương hay đoạn chuyển động nào. Nhân vật vẫn dựng bằng code, nay có khớp thật: tai, hai tay, hai chân, đầu, thân, đuôi, khăn (`render/gear.ts`). Tay tự với tới vô lăng hoặc ghi đông.
+- **Tạo hình:** 12 dáng người khác nhau, trang phục riêng, hoa văn sau gáy vì khi chơi chỉ thấy lưng. Miệng đổi theo cảm xúc; thêm nét ngạc nhiên và chớp mắt.
+- **Chuyển động** (`render/actor.ts`): các lớp động tác trộn theo trọng số, lò xo cho phần theo đà. Lái, drift, tăng tốc, bay, tiếp đất, trúng đòn, ngoái nhìn, ném, thả bẫy, nhận đồ, thắng, thua, đứng chờ, chạy, nhảy.
+- **Đồ vật:** hộp quà và bông lúa có quầng sáng, lấp lánh, nảy ra khi xuất hiện; món vừa nhận hiện trên đầu; sao quay khi choáng; vịt lạch bạch; dừa kéo bụi; nón lá vỡ thành mảnh.
+- **Số đo 4 người:** Sài Gòn 5,7, Bến Thành 7,8, Hội An 5,8, Miền Tây 8,5, Tây Bắc 6,4 ms. Miền Tây vượt mục tiêu 8 ms một chút.
+- **Muốn lên mức cao hơn:** cần mô hình `.glb` có xương do họa sĩ dựng (một thân chung, 12 đầu, khoảng 15 nghìn tam giác mỗi con). Three.js đã có sẵn bộ nạp.

@@ -1,8 +1,9 @@
+import * as THREE from 'three';
 import { Mesher } from './mesher.ts';
 import type { ItemId } from '../sim/items.ts';
 
 /** Hình khối của các món đồ: vừa dùng trong đường đua vừa để chụp làm biểu tượng */
-type Make = () => import('three').BufferGeometry;
+type Make = () => THREE.BufferGeometry;
 const HP = Math.PI / 2, make = (f: (m: Mesher) => void): Make => () => { const m = new Mesher(); m.ao = true; f(m); return m.build(); };
 
 export const gift = make((m) => { // Hộp quà vải điều buộc nơ
@@ -20,3 +21,7 @@ export const leafHat = make((m) => { m.kind = 'straw'; m.cone('#f3e2ae', [0, 0, 
 const juice = make((m) => { m.kind = 'gloss'; m.cyl('#d6e25a', [0, 0.55, 0], 0.56, 0.42, 1.25, undefined, 24, '#f2f0a0'); m.torus('#ffffff', [0, 1.19, 0], 0.57, 0.05, [HP, 0, 0]); m.ball('#f7fbe0', [0, 1.2, 0], [0.5, 0.26, 0.5]); m.kind = 'plain'; m.rbox('#e8452f', [0, 0.55, 0.0], [0.2, 0.2, 1.06], 0.05); m.cyl('#ff5a4a', [0.18, 1.65, 0], 0.055, 0.055, 1.3, [0, 0, -0.22], 10); m.cyl('#8fc04a', [-0.36, 1.45, 0.05], 0.12, 0.12, 0.95, [0, 0, 0.42], 12, '#c8e07a'); for (const y of [1.25, 1.6]) m.torus('#5f8a2c', [-0.36 - (y - 1.45) * 0.42, y, 0.05], 0.115, 0.025, [HP, 0.42, 0]); m.ball('#7ac04a', [-0.66, 2.02, 0.05], [0.09, 0.28, 0.03], [0, 0, 0.9]); });
 const drum = make((m) => { m.kind = 'gloss'; m.cyl('#e0392c', [0, 0, 0], 0.95, 0.78, 0.5, undefined, 28); m.cyl('#e0392c', [0, 0.5, 0], 0.95, 0.95, 0.5, undefined, 28); m.cyl('#e0392c', [0, 1, 0], 0.78, 0.95, 0.5, undefined, 28); m.kind = 'plain'; for (const y of [-0.24, 1.24]) { m.cyl('#fff0cc', [0, y, 0], 0.8, 0.8, 0.06, undefined, 28); m.torus('#ffc83a', [0, y, 0], 0.8, 0.06, [HP, 0, 0]); } for (let i = 0; i < 14; i++) for (const y of [-0.08, 1.08]) m.ball('#ffd65a', [Math.sin(i * 0.4488) * 0.87, y, Math.cos(i * 0.4488) * 0.87], 0.06); m.torus('#ffc83a', [0, 0.5, 0], 0.96, 0.045, [HP, 0, 0]); for (const s of [-1, 1]) { m.cyl('#c98b4e', [s * 0.42, 1.62, 0.1], 0.06, 0.05, 1.3, [0.25, 0, s * 1.05], 10); m.ball('#ffe9b8', [s * -0.12, 1.42 + 0.02 * s, 0.03], 0.14); } });
 export const MODELS: Record<ItemId | 'lua' | 'qua', Make> = { mia: juice, dua: coco, bun: mud, non: leafHat, vit: duck, trong: drum, lua: rice, qua: gift };
+/** Ngôi sao quay quanh đầu khi bị choáng */
+export const star = make((m) => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, r = i % 2 ? 0.45 : 1; s.lineTo(Math.sin(a) * r, Math.cos(a) * r); } m.add(new THREE.ExtrudeGeometry(s, { depth: 0.22, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.1, bevelSegments: 2 }).translate(0, 0, -0.11), '#ffc02e', {}, '#fff0a0'); });
+/** Cỡ và độ nâng để món nào hiện trên đầu cũng to bằng nhau */
+export const SHOW: Record<ItemId, [number, number]> = { mia: [0.42, -0.5], dua: [0.52, 0], bun: [0.27, 0], non: [0.27, 0], vit: [0.55, -0.6], trong: [0.4, -0.3] };

@@ -11,4 +11,4 @@ for (let k = 0; k < 5; k++) {
   await page.evaluate(() => { const r = window.__g.race; r.karts.forEach((q) => (q.auto = true)); for (let i = 0; i < 60 * 200 && !r.done; i++) { r.step(1 / 60); r.evs = []; } }); await page.waitForFunction(() => window.__g.phase === 'results', { timeout: 8000 }); await wait(200);
   if (k === 0 || k === 4) await page.screenshot({ path: `${out}/flow-${k}.png` }); assert.equal(P[0].st.more, k < 4); const sum = await page.evaluate(() => [...document.querySelectorAll('.pt')].reduce((a, e) => a + parseInt(e.textContent), 0)); assert.equal(sum, 39 * (k + 1), 'tổng điểm không bị cộng hai lần'); c(P[0], 'next'); await wait(250);
 }
-assert.equal(P[0].st.phase, 'lobby'); assert.equal(errs.length, 0, errs.join()); console.log('luồng chơi: đạt'); await browser.close(); process.exit(0);
+for (let i = 0; i < 30 && P[0].st.phase !== 'lobby'; i++) await wait(100); /* dựng lại cảnh phòng chờ mất vài trăm ms */ assert.equal(P[0].st.phase, 'lobby'); assert.equal(errs.length, 0, errs.join()); console.log('luồng chơi: đạt'); await browser.close(); process.exit(0);

@@ -13,6 +13,8 @@ export class Mesher {
   ao = false; occ: { i: number; inv: THREE.Matrix4; h: V3 | null }[] = [];
   /** Độ dài lông cho các khối cầu lớn; 0 = da trơn */
   fur = 0;
+  /** Vùng bị quần áo che, không mọc lông */
+  bald?: (x: number, y: number, z: number) => boolean;
   add(g: THREE.BufferGeometry, color: string | number, o: Put = {}, top?: string | number) {
     const src = g, S = typeof o.s === 'number' ? o.s : o.s ? Math.max(...o.s) : 1; if (g === BALL) { if (this.ao || this.fur || this.kind === 'gloss') { if (S < 0.12) g = S < 0.05 ? BALL_S : BALL_M; } else if (S < 0.6) g = S < 0.05 ? BALL_T : S < 0.16 ? BALL_S : BALL_M; } // chấm nhỏ và đồ ngoài cảnh không cần nhiều mặt
     const q = g.clone(); if (!q.index) q.setIndex(Array.from({ length: q.attributes.position.count }, (_, i) => i));
@@ -25,7 +27,7 @@ export class Mesher {
     const s = o.s ?? 1, m = new THREE.Matrix4().compose(new THREE.Vector3(...(o.p ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.r ?? [0, 0, 0]))), typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s));
     q.applyMatrix4(m);
     // Mặt trước lông ngắn để không che mắt
-    const F = new Float32Array(P.count); if (big) for (let i = 0; i < P.count; i++) F[i] = big * (P.getZ(i) > 0.2 ? 0.3 : 1); q.setAttribute('fur', new THREE.BufferAttribute(F, 1));
+    const F = new Float32Array(P.count); if (big) for (let i = 0; i < P.count; i++) F[i] = this.bald?.(P.getX(i), P.getY(i), P.getZ(i)) ? 0 : big * (P.getZ(i) > 0.2 ? 0.3 : 1); q.setAttribute('fur', new THREE.BufferAttribute(F, 1));
     q.setAttribute('kd', new THREE.BufferAttribute(new Float32Array(P.count).fill(kindId(this.kind ?? kindOf(color))), 1));
     if (this.ao && S >= 0.08 && (src === BALL || o.half)) { const h = o.half ?? null; if (!h || Math.min(...h) > 0.05) this.occ.push({ i: this.parts.length, inv: m.clone().invert(), h }); } this.parts.push(q); return this;
   }
