@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { DIFFS, MODES } from '../../proto.ts';
-import { TRACKS, trackById } from '../../sim/track.ts';
+import { CUP, TRACKS, trackById } from '../../sim/track.ts';
 import { Button, Choice, Layer, Pic, Stars, vars } from '../kit.tsx';
 import { Icon } from '../icons.tsx';
 import { fmt } from '../format.ts';
@@ -19,9 +19,10 @@ export function Setup({ browse }: { browse?: boolean }) {
   const cfg = useUi((s) => s.cfg), players = useUi((s) => s.players), progress = useUi((s) => s.progress), info = useUi((s) => s.track), resume = useUi((s) => s.resume);
   const live = useRef<HTMLDivElement>(null), rice = cfg.mode === 'rice', cup = cfg.mode === 'cup', def = trackById(cfg.track), keyboard = players.find((p) => p.keyboard), rec = progress.tracks[rice ? 'rice' : cfg.track];
   useEffect(() => { holes.live = live.current; return () => { holes.live = null; }; }, []);
+  /* Màn hẹp: dải đường đua cuộn ngang, luôn đưa đường đang chọn vào giữa */ useEffect(() => { const e = document.querySelector<HTMLElement>('.track.on'), l = e?.parentElement; if (e && l && l.scrollWidth > l.clientWidth + 4) l.scrollTo({ left: e.offsetLeft - l.offsetLeft - (l.clientWidth - e.offsetWidth) / 2, behavior: 'smooth' }); }, [cfg.track, cfg.mode]);
   return <Layer className="setup" label="Chọn đường đua">
     <header className="top"><Button look="night" icon="back" label="Về màn chính" sound="back" onClick={act.home} /><h2>{cup ? 'Giải đấu năm vùng' : rice ? 'Giành Lúa' : 'Chọn đường đua'}</h2></header>
-    <div className={`tracks${rice ? ' off' : cup ? ' all' : ''}`}>{TRACKS.map((t, i) => {
+    <div className={`tracks${rice ? ' off' : cup ? ' all' : ''}`}>{(cup ? TRACKS.slice(0, CUP) : TRACKS).map((t, i) => {
       const r = progress.tracks[t.id], on = !rice && !cup && t.id === cfg.track, past = cup && resume !== null && i < resume;
       return <button type="button" key={t.id} className={`track${on ? ' on' : ''}${past ? ' past' : ''}`} aria-pressed={on} onClick={() => { act.tick('move'); act.choose({ track: t.id, ...(rice || cup ? { mode: 'quick' } : {}) }); }}>
         <Pic dir="tracks" id={t.id} />{cup && <em>{past ? <Icon name="check" /> : i + 1}</em>}<span><b>{t.name}</b><Stars n={r?.stars ?? 0} /></span></button>;

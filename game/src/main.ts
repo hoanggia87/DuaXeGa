@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { Race, noInput, type Entrant, type Kart } from './sim/race.ts';
 import { DRIFT_T } from './sim/race.ts';
-import { TRACKS, trackById } from './sim/track.ts';
+import { CUP, TRACKS, trackById } from './sim/track.ts';
+import { ART } from './render/maps/index.ts';
+import { MINOR, PENTA, SONGS } from './audio.ts';
+for (const [k, a] of Object.entries(ART)) SONGS[k] = { ...a.song, scale: a.song.scale === 'penta' ? PENTA : MINOR };
 import { CHARACTERS, charById, type CharId } from './sim/characters.ts';
 import { KARTS, type KartId } from './sim/karts.ts';
 import { ITEMS } from './sim/items.ts';
@@ -65,7 +68,7 @@ const tx = (m: unknown) => ws?.send(m);
 const to = (s: number, m: unknown) => { if (s !== KB) tx({ t: 'to', s, m }); };
 function publish() {
   const hs = list().find((p) => p.conn && p.slot !== KB)?.slot ?? -1;
-  const m: PubState = { t: 's', phase, host: hs, cfg, more: !!cup && cup.i < TRACKS.length - 1, players: list().map((p) => ({ s: p.slot, name: nameOf(p), char: p.char, kart: p.kart, step: p.step, ready: p.step === 2, conn: p.conn })) };
+  const m: PubState = { t: 's', phase, host: hs, cfg, more: !!cup && cup.i < CUP - 1, players: list().map((p) => ({ s: p.slot, name: nameOf(p), char: p.char, kart: p.kart, step: p.step, ready: p.step === 2, conn: p.conn })) };
   tx({ t: 'all', m });
 }
 function connect() {
@@ -150,11 +153,13 @@ const kartOf = (p: Player): Kart | undefined => (demo ? undefined : race?.karts.
 let demoT = 0;
 /** Đổi đường đang xem: giao diện phản hồi ngay, cảnh 3D dựng sau một nhịp; bấm liên tục thì chỉ dựng đường cuối */
 function demoSoon() { clearTimeout(demoT); demoT = window.setTimeout(() => { if (phase === 'lobby') { startDemo(); sync(); } }, 140); }
-function build(r: Race, again = false) { clearTimeout(demoT); view?.dispose(); race = r; view = new View(r, renderer); applyView(); applyShadow(); post.bloom.strength = view.world.th === 'hoian' ? 0.2 : 0.3; renderer.toneMappingExposure = view.world.look.exposure; renderer.shadowMap.needsUpdate = true; acc = 0; if (again) return; const t = r.track, y = t?.samples.map((q) => q.y) ?? [0]; info = t && { len: Math.round(t.len / 10) * 10, climb: Math.round(Math.max(...y) - Math.min(...y)), ...view.world.mini }; }
+function build(r: Race, again = false) { clearTimeout(demoT); view?.dispose(); race = r; view = new View(r, renderer); applyView(); applyShadow(); post.bloom.strength = view.world.art?.bloom ?? (view.world.th === 'hoian' || view.world.art?.night ? 0.2 : 0.3); renderer.toneMappingExposure = view.world.look.exposure; renderer.shadowMap.needsUpdate = true; acc = 0; if (again) return; const t = r.track, y = t?.samples.map((q) => q.y) ?? [0]; info = t && { len: Math.round(t.len / 10) * 10, climb: Math.round(Math.max(...y) - Math.min(...y)), ...view.world.mini }; }
 let botOff = 0; // đổi dàn máy mỗi lần xuất phát, giữ nguyên trong một giải đấu
 const bots = (used: Set<string>, n: number): Entrant[] => CHARACTERS.map((_, i) => CHARACTERS[(i + botOff) % 12]).filter((c) => !used.has(c.id)).slice(0, n).map((c) => ({ char: c.id, kart: KARTS[(CHARACTERS.indexOf(c) * 3 + 1) % KARTS.length].id, human: false, slot: -1, name: c.name }));
 const demoKey = () => (cfg.mode === 'rice' ? 'rice' : cfg.track);
-function startDemo() { demo = true; build(new Race({ mode: cfg.mode === 'rice' ? 'rice' : 'race', track: trackById(cfg.track), laps: 99, diff: 'normal', seed: 5, entrants: bots(new Set(), 8) })); race.time = -0.05; live = []; snd.play('menu'); }
+let hero = 0; // xe máy quay bám theo ở màn chính: chú gà, linh hồn của game
+function startDemo() { demo = true; const cast = bots(new Set(['ga']), 7); cast.splice(3, 0, { char: 'ga', kart: 'guoc', human: false, slot: -1, name: charById('ga').name }); build(new Race({ mode: cfg.mode === 'rice' ? 'rice' : 'race', track: trackById(cfg.track), laps: 99, diff: 'normal', seed: 5, entrants: cast }));
+  hero = race.karts.find((k) => k.e.char === 'ga')!.id; race.time = -0.05; live = []; snd.play('menu'); }
 const allReady = () => players.size > 0 && list().every((p) => p.step === 2);
 function begin() {
   if (!allReady() || loading) return; const saved = resume !== null ? progress.cup : null; botOff = saved?.bots ?? Math.floor(Math.random() * 12);
@@ -167,7 +172,7 @@ function fillCup(es: Entrant[]) { if (!cup) return; const now = new Set(es.map(c
 /** Mở lại giải dở thì trả đúng tay đua và xe của lần trước */
 function restorePick(p: Player) { const q = resume !== null && progress.cup?.picks[p.slot]; if (!q) return; if (!list().some((o) => o !== p && o.char === q[0])) p.char = q[0] as CharId; p.kart = q[1] as KartId; }
 const raceName = () => (cfg.mode === 'rice' ? { name: 'Giành Lúa', desc: 'Hai phút trong sân rơm, ai giữ nhiều bông lúa vàng nhất thì thắng' } : cup ? TRACKS[cup.i] : trackById(cfg.track));
-const stageName = () => (cup ? `Chặng ${cup.i + 1}/${TRACKS.length}` : '');
+const stageName = () => (cup ? `Chặng ${cup.i + 1}/${CUP}` : '');
 function skipFly() { fly = 0; ui.set({ intro: null, ...curtain() }); }
 function startFly() { fly = FLY_T; const n = raceName(); ui.set({ intro: { stage: stageName(), name: n.name, desc: n.desc } }); }
 interface Tally { drift: number; hits: number; items: number; top: number; from: number; lap: number }
@@ -194,10 +199,10 @@ function leave(to: 'home' | 'play') {
   snd.engines([]); ui.set({ loading: null, intro: null, result: null, racers: [], big: '', dialog: null, ...curtain() }); startDemo(); refresh();
 }
 const toLobby = () => leave('play');
-function next() { if (cup && cup.i < TRACKS.length - 1) { cup.i++; startRace(); } else if (cup) toLobby(); else startRace(false); }
+function next() { if (cup && cup.i < CUP - 1) { cup.i++; startRace(); } else if (cup) toLobby(); else startRace(false); }
 
 // ---------- Kết quả ----------
-let podium: { char: CharId; color: string }[] = [], shown = 0, tipAt = Math.floor(Math.random() * 4);
+let podium: { char: CharId; color: string }[] = [], losers: { char: CharId; kart: KartId }[] = [], shown = 0, tipAt = Math.floor(Math.random() * 4);
 const TIPS = ['Giữ drift đến khi tia lửa đổi màu rồi mới thả, xe sẽ phóng xa hơn.', 'Bám sát sau xe khác để núp gió, xe bạn sẽ nhanh lên.', 'Giữ lại một món đồ để đỡ đòn ở vòng cuối.', 'Chạy qua các ô tăng tốc, đừng bỏ sót ô nào.'];
 const PLACE = ['Về nhất!', 'Về nhì!', 'Về thứ ba!'];
 /** Khen riêng từng người khi cả nhà cùng chơi, cộng số liệu của người chơi khi chơi một mình */
@@ -211,7 +216,7 @@ function facts(humans: Kart[]): Result['facts'] {
 }
 function results() {
   acc = 0; // khung hình bị khựng để dư bước, không xóa thì điểm bị cộng lặp
-  phase = 'results'; snd.engines([]); const stars0 = totalStars(), rice = race.mode === 'rice', final = !!cup && cup.i === TRACKS.length - 1, pts = cup?.pts, P = (k: Kart) => pts!.get(cupKey(k.e)) ?? 0;
+  phase = 'results'; snd.engines([]); const stars0 = totalStars(), rice = race.mode === 'rice', final = !!cup && cup.i === CUP - 1, pts = cup?.pts, P = (k: Kart) => pts!.get(cupKey(k.e)) ?? 0;
   if (pts) race.order.forEach((k, i) => pts.set(cupKey(k.e), P(k) + PTS[i]));
   const total = pts ? [...race.order].sort((a, b) => P(b) - P(a)) : race.order, humans = race.order.filter((k) => k.e.human), top = humans[0], rank = race.order.indexOf(top) + 1, track = cup ? TRACKS[cup.i] : trackById(cfg.track);
   const got = record(rice ? 'rice' : track.id, rank, rice ? top.rice : top.finished, rice), champ = final ? total.find((k) => k.e.human)! : top, place = final ? total.indexOf(champ) + 1 : rank, solo = humans.length === 1;
@@ -220,6 +225,7 @@ function results() {
   const title = final && place <= 3 && solo ? ['Vô địch!', 'Á quân!', 'Hạng ba!'][place - 1] : final && place === 1 ? 'Vô địch!' : tone === 'lose' ? (solo ? 'Sắp được rồi!' : 'Cả nhà cố lên!') : solo ? PLACE[place - 1] : place === 1 ? `${champ.e.name} thắng!` : `${champ.e.name} lên bục!`;
   const line = final ? (place === 1 ? `${champ.e.name} thắng cả giải với ${P(champ)} điểm.` : `Hạng ${place} chung cuộc với ${P(champ)} điểm.`) : tone === 'lose' ? `Hạng ${place}${gap > 0 && gap < 15 ? `, chỉ kém bục ${gap.toFixed(1).replace('.', ',')} giây` : ''}. ${TIPS[shown % TIPS.length]}` : rice ? `Giữ được ${top.rice} bông lúa vàng.` : `${track.name} trong ${top.finished ? fmt(top.finished) : 'ba vòng'}.`;
   snd.sting(tone); snd.play('menu', tone === 'win' ? 2.4 : 1.7);
+  losers = humans.map((k) => ({ char: k.e.char, kart: k.e.kart ?? 'guoc' }));
   podium = total.slice(0, 3).map((k) => ({ char: k.e.char, color: k.e.human ? SLOT_COLORS[k.e.slot] : '#8d86a0' }));
   ui.set({ racers: [], big: '', dialog: null, ...curtain(), result: { key: ++shown, tone, title, line, rank: place, stars: starsFor(place), from: stars0, ...got, totalStars: totalStars(), stage: final ? 'Chung cuộc' : stageName(), cup: !!cup, facts: facts(humans),
     primary: final ? 'finish' : cup || (tone !== 'lose' && !rice) ? 'next' : 'replay', nextName: '',
@@ -286,14 +292,14 @@ function loop(now: number) {
     race.step(STEP); pump(); if (race.done && !demo) { results(); break; }
   }
   /* Tạm dừng thì hình đứng yên: vẽ vài khung rồi nghỉ, đỡ nóng máy */ if (phase !== 'pause') still = 0; else if (++still > 3) return;
-  const a = acc / STEP; view.tour = demo && at === 'home'; view.update(dt, a); feel(); const W = innerWidth, H = innerHeight, ids = demo ? [race.order[2].id] : live.map((k) => k.id), R = rects(ids.length); renderer.info.autoReset = false; renderer.info.reset();
+  const a = acc / STEP; view.tour = demo && at === 'home'; view.update(dt, a); feel(); const W = innerWidth, H = innerHeight, ids = demo ? [hero] : live.map((k) => k.id), R = rects(ids.length); renderer.info.autoReset = false; renderer.info.reset();
   const box = (e: HTMLElement): Shot['r'] => { const b = e.getBoundingClientRect(); return [b.left / W, b.top / H, b.width / W, b.height / H]; }, picking = phase === 'lobby' && holes.panes.size > 0;
   post.grade(picking || phase === 'results' ? NEUTRAL : GRADES[view.world.th]);
   const shots = ids.map((id, i) => ({ scene: view.world.scene, cam: view.camera(id, (R[i][2] * W) / (R[i][3] * H), dt, a) as THREE.Camera, r: R[i], pre: () => view.mood(id, R[i][3] * H * renderer.getPixelRatio()) }) as Shot);
   if (phase === 'lobby' && holes.live) { const r = box(holes.live); if (r[2]) { shots[0].cam = view.camera(ids[0], (r[2] * W) / (r[3] * H), 0, a); shots[0].r = r; } }
   else if (picking) shots.splice(0, 9, ...stage.shots(list().map((p) => ({ slot: p.slot, char: p.char, kart: p.kart, driverOnly: p.step === 0, color: SLOT_COLORS[p.slot], done: p.step === 2 })), new Map([...holes.panes].map(([s, e]) => [s, box(e)])), view.world.env.texture, W / H, dt));
   if (demo && shots[0]) { /* màn chính: đẩy xe sang phải, chừa chỗ cho tên game */ const c = shots[0].cam as THREE.PerspectiveCamera; if (at === 'home' && W > H) c.setViewOffset(1000, 1000, -150, 0, 1000, 1000); else if (c.view?.enabled && !picking) c.clearViewOffset(); }
-  if (fly > 0) shots.splice(0, 9, { scene: view.world.scene, ...view.intro(1 - fly / FLY_T, W / H), r: [0, 0, 1, 1] }); else if (phase === 'results') shots.splice(0, 9, stage.podium(podium, view.world.env.texture, W / H, raw));
+  if (fly > 0) shots.splice(0, 9, { scene: view.world.scene, ...view.intro(1 - fly / FLY_T, W / H), r: [0, 0, 1, 1] }); else if (phase === 'results') shots.splice(0, 9, ui.now.result?.tone === 'lose' ? stage.retry(losers, view.world.env.texture, W / H, raw) : stage.podium(podium, view.world.env.texture, W / H, raw));
   post.render(shots);
   if (!demo) { updateHud(dt); if (phase === 'race' && fly <= 0) snd.engines(live); for (const k of live) { const p = players.get(k.e.slot); if (!p) continue; const m = JSON.stringify({ t: 'h', it: k.item ? ITEMS[k.item].icon : '', id: k.item ?? '', n: k.itemN, rk: k.rank, lp: race.mode === 'rice' ? `${k.rice} bông` : `${Math.min(race.laps, Math.max(1, k.lap + 1))}/${race.laps}` }); if (m !== p.sent) { p.sent = m; to(p.slot, JSON.parse(m)); } } }
   stats.ms = performance.now() - now;

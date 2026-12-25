@@ -16,8 +16,10 @@ float kartShade() {
   for ( int i = 0; i < 8; i ++ ) {
     vec3 d = vKS - kC[ i ].xyz; if ( kC[ i ].w < .5 || max( abs( d.x ), abs( d.y ) ) > ${(HALF * 0.94).toFixed(2)} || d.z < -9. || d.z > 3.5 ) continue;
     vec2 c = vec2( float( i % ${GX} ), float( i / ${GX} ) ), g = vec2( ${GX}., ${GY}. ); float z = max( .004, d.z / ${DEEP}. + .5 + .022 ), s = 0.; /* ô trống = 0, phải luôn nhỏ hơn z */
-    for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) s += step( z, texture2D( kT, ( c + .5 + d.xy / ${(HALF * 2).toFixed(1)} + vec2( x, y ) * ${(1.3 / CELL).toFixed(5)} ) / g ).r );
-    lit = min( lit, 1. - s / 9. * smoothstep( -9., -4., d.z ) );
+    /* 9 mẫu có trọng số theo phần lẻ của điểm ảnh: mép bóng mềm liên tục, hết răng cưa */
+    vec2 q = ( .5 + d.xy / ${(HALF * 2).toFixed(1)} ) * ${CELL}., b = floor( q ), f = q - b; vec3 wx = vec3( 1. - f.x, 1., f.x ), wy = vec3( 1. - f.y, 1., f.y );
+    for ( int y = 0; y < 3; y ++ ) for ( int x = 0; x < 3; x ++ ) s += wx[ x ] * wy[ y ] * step( z, texture2D( kT, ( c + ( b + vec2( x, y ) - .5 ) / ${CELL}. ) / g ).r );
+    lit = min( lit, 1. - s / 4. * smoothstep( -9., -4., d.z ) );
   }
   return lit;
 }

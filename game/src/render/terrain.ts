@@ -13,11 +13,14 @@ export function nearest(t: Track, x: number, z: number): [number, number, number
   let b = 1e9, k = 0; for (let i = 0; i < t.n; i += 3) { const p = t.samples[i], q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < b) { b = q; k = i; } }
   const p = t.samples[k]; return [Math.sqrt(b), p.y, k, (x - p.x) * p.rx + (z - p.z) * p.rz];
 }
-const smooth = (a: number, b: number, v: number) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+/** Địa hình các bản đồ tỉnh thành, world.ts nạp vào lúc khởi động */
+export const HEIGHT: Partial<Record<Theme, (t: Track, x: number, z: number) => number>> = {};
+export const smooth = (a: number, b: number, v: number) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 /** Bậc thang: mặt bậc phẳng, vách dốc */
 const terrace = (h: number, s = 2.6) => { const q = h / s, f = Math.floor(q); return (f + (q - f) ** 6) * s; };
 /** Độ cao mặt đất ngoài đường đua */
 export function hAt(t: Track, th: Theme, x: number, z: number): number {
+  const own = HEIGHT[th]; if (own) return own(t, x, z);
   if (th === 'saigon') return x > RIVER[0] && x < RIVER[1] ? -6 : -0.3;
   if (th === 'benthanh') return -0.3;
   if (th === 'hoian') return Math.abs(z - hoai(x)) < 22 ? -5 : 0.25;

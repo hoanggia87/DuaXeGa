@@ -1,6 +1,6 @@
 import { lite } from './lod.ts';
 import * as THREE from 'three';
-import { Mesher, matte, glow, BALL } from './mesher.ts';
+import { Mesher, matte, glow, BALL, LANTERNS } from './mesher.ts';
 import { Leaves, Sprites, grassGeo, grassMat, leafMat } from './soft.ts';
 import { FD, FW, field, hAt, nearest, stream, RIVER, CANAL } from './terrain.ts';
 import { bamboo, banana, boulder, bush, fanLeaf, nipa, wildflowers } from './nature.ts';
@@ -8,31 +8,31 @@ import { hoai, type Track, type Theme } from '../sim/track.ts';
 import { Rng, clamp } from '../sim/math.ts';
 import type { World } from './world.ts';
 
-type V3 = [number, number, number];
-interface P { x: number; y: number; z: number; r: number; s: number; at: number; side: number }
-const HP = Math.PI / 2, UP = new THREE.Vector3(0, 1, 0), SB = new THREE.SphereGeometry(1, 8, 6), CY = new THREE.CylinderGeometry(1, 1, 1, 8), flat = (c: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: c, side: THREE.DoubleSide, roughness: 0.85, ...o });
-const aim = (x: number, y: number, z: number): V3 => { const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(x, y, z).normalize())); return [e.x, e.y, e.z]; };
+export type V3 = [number, number, number];
+export interface P { x: number; y: number; z: number; r: number; s: number; at: number; side: number }
+export const HP = Math.PI / 2, UP = new THREE.Vector3(0, 1, 0), SB = new THREE.SphereGeometry(1, 8, 6), CY = new THREE.CylinderGeometry(1, 1, 1, 8), flat = (c: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: c, side: THREE.DoubleSide, roughness: 0.85, ...o });
+export const aim = (x: number, y: number, z: number): V3 => { const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(x, y, z).normalize())); return [e.x, e.y, e.z]; };
 /** Thanh nối hai điểm */
-const rod = (m: Mesher, c: string, a: V3, b: V3, r: number) => { const d: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; m.add(CY, c, { p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: aim(...d), s: [r, Math.hypot(...d), r] }); };
-const dot = (m: Mesher, c: string, p: V3, s: V3 | number, top?: string) => m.add(SB, c, { p, s }, top);
+export const rod = (m: Mesher, c: string, a: V3, b: V3, r: number) => { const d: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; m.add(CY, c, { p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: aim(...d), s: [r, Math.hypot(...d), r] }); };
+export const dot = (m: Mesher, c: string, p: V3, s: V3 | number, top?: string) => m.add(SB, c, { p, s }, top);
 /** Các đoạn liên tiếp thỏa điều kiện, [từ mẫu, đến mẫu] (có thể vượt n) */
-function runs(t: Track, f: (i: number) => boolean) { const out: [number, number][] = []; let s = 0; while (s < t.n && f(s)) s++; if (s === t.n) return [[0, t.n]] as [number, number][]; let a = -1; for (let i = s; i <= s + t.n; i++) { if (i < s + t.n && f(i % t.n)) { if (a < 0) a = i; } else if (a >= 0) { out.push([a, i - 1]); a = -1; } } return out; }
+export function runs(t: Track, f: (i: number) => boolean) { const out: [number, number][] = []; let s = 0; while (s < t.n && f(s)) s++; if (s === t.n) return [[0, t.n]] as [number, number][]; let a = -1; for (let i = s; i <= s + t.n; i++) { if (i < s + t.n && f(i % t.n)) { if (a < 0) a = i; } else if (a >= 0) { out.push([a, i - 1]); a = -1; } } return out; }
 /** Hàng đồ vật dọc hai bên đường, mặt trước (+z) quay ra đường */
-function rows(t: Track, step: number, off: number, ok: (p: P) => boolean = () => true, sides = [-1, 1], gap = off - 1) {
+export function rows(t: Track, step: number, off: number, ok: (p: P) => boolean = () => true, sides = [-1, 1], gap = off - 1) {
   const out: P[] = []; for (let i = 0; i < Math.floor(t.len / step); i++) for (const s of sides) { const S = i * step, q = t.atS(S), p = { ...t.point(S, s * (t.limit + off)), r: q.h + (s > 0 ? HP : -HP), s: 1, at: S / t.len, side: s }; if (nearest(t, p.x, p.z)[0] >= t.limit + gap && ok(p)) out.push(p); } return out;
 }
 /** Chia danh sách vị trí cho nhiều mẫu */
-const deal = (w: World, gs: THREE.BufferGeometry[], l: { x: number; y: number; z: number; r?: number; s?: number }[], m: THREE.Material = matte, cast = true) => gs.forEach((g, i) => w.inst(g, l.filter((_, k) => (k * 7 + (k >> 2)) % gs.length === i), m, cast));
-const awayFrom = (l: [number, number, number][]) => (p: { x: number; z: number }) => l.every(([x, z, r]) => (p.x - x) ** 2 + (p.z - z) ** 2 > r * r);
+export const deal = (w: World, gs: THREE.BufferGeometry[], l: { x: number; y: number; z: number; r?: number; s?: number }[], m: THREE.Material = matte, cast = true) => gs.forEach((g, i) => w.inst(g, l.filter((_, k) => (k * 7 + (k >> 2)) % gs.length === i), m, cast));
+export const awayFrom = (l: [number, number, number][]) => (p: { x: number; z: number }) => l.every(([x, z, r]) => (p.x - x) ** 2 + (p.z - z) ** 2 > r * r);
 
 // ---------- Đồ dùng chung ----------
 /** Người đứng đội nón lá */
-function person(m: Mesher, c: string, x: number, y: number, z: number, hat = true) { m.add(CY, c, { p: [x, y + 0.75, z], s: [0.3, 1.1, 0.24] }); dot(m, '#eab98c', [x, y + 1.55, z], 0.24); if (hat) m.cone('#f0dfa8', [x, y + 1.84, z], 0.52, 0.32, undefined, 12); else dot(m, '#2a2024', [x, y + 1.64, z - 0.05], 0.25); }
-function scooter(c: string) { const m = new Mesher(); for (const z of [-0.62, 0.62]) m.cyl('#202127', [0, 0.3, z], 0.3, 0.3, 0.14, [0, 0, HP], 10); m.box(c, [0, 0.55, -0.4], [0.36, 0.36, 0.85]); m.box('#26262c', [0, 0.78, -0.35], [0.32, 0.1, 0.9]); m.box(c, [0, 0.62, 0.45], [0.38, 0.62, 0.12], [-0.3, 0, 0]); m.box('#26262c', [0, 1.02, 0.36], [0.62, 0.07, 0.07]); dot(m, '#fff3b0', [0, 0.92, 0.5], 0.1); return m.build(); }
-const scooters = () => ['#d8362c', '#2f6fd0', '#f0f0ee', '#2a2c33', '#38a07a'].map(scooter);
-function streetTree() { const m = new Mesher(); m.cyl('#8a7a66', [0, 3.6, 0], 0.26, 0.42, 7.4, undefined, 8); rod(m, '#8a7a66', [0, 5.4, 0], [1.5, 7.6, 0.4], 0.12); rod(m, '#8a7a66', [0, 5.8, 0], [-1.3, 7.8, -0.5], 0.12); return [m.build(), new Leaves(21).puff([0, 9, 0], [2.6, 1.7, 2.6], 60, 1.05, '#2f7038', '#93cf5a').puff([1.8, 8.1, 0.5], [1.5, 1.1, 1.5], 24, 0.9, '#2f7038', '#93cf5a').puff([-1.6, 8.2, -0.6], [1.5, 1.1, 1.5], 24, 0.9, '#35783a', '#a2d860').build()] as const; }
+export function person(m: Mesher, c: string, x: number, y: number, z: number, hat = true) { m.add(CY, c, { p: [x, y + 0.75, z], s: [0.3, 1.1, 0.24] }); dot(m, '#eab98c', [x, y + 1.55, z], 0.24); if (hat) m.cone('#f0dfa8', [x, y + 1.84, z], 0.52, 0.32, undefined, 12); else dot(m, '#2a2024', [x, y + 1.64, z - 0.05], 0.25); }
+export function scooter(c: string) { const m = new Mesher(); for (const z of [-0.62, 0.62]) m.cyl('#202127', [0, 0.3, z], 0.3, 0.3, 0.14, [0, 0, HP], 10); m.box(c, [0, 0.55, -0.4], [0.36, 0.36, 0.85]); m.box('#26262c', [0, 0.78, -0.35], [0.32, 0.1, 0.9]); m.box(c, [0, 0.62, 0.45], [0.38, 0.62, 0.12], [-0.3, 0, 0]); m.box('#26262c', [0, 1.02, 0.36], [0.62, 0.07, 0.07]); dot(m, '#fff3b0', [0, 0.92, 0.5], 0.1); return m.build(); }
+export const scooters = () => ['#d8362c', '#2f6fd0', '#f0f0ee', '#2a2c33', '#38a07a'].map(scooter);
+export function streetTree() { const m = new Mesher(); m.cyl('#8a7a66', [0, 3.6, 0], 0.26, 0.42, 7.4, undefined, 8); rod(m, '#8a7a66', [0, 5.4, 0], [1.5, 7.6, 0.4], 0.12); rod(m, '#8a7a66', [0, 5.8, 0], [-1.3, 7.8, -0.5], 0.12); return [m.build(), new Leaves(21).puff([0, 9, 0], [2.6, 1.7, 2.6], 60, 1.05, '#2f7038', '#93cf5a').puff([1.8, 8.1, 0.5], [1.5, 1.1, 1.5], 24, 0.9, '#2f7038', '#93cf5a').puff([-1.6, 8.2, -0.6], [1.5, 1.1, 1.5], 24, 0.9, '#35783a', '#a2d860').build()] as const; }
 /** Nhà ống Sài Gòn: hẹp, cao, ban công, bảng hiệu, bồn nước trên mái */
-function tubeHouse(wall: string, sign: string, floors: number, k: number) {
+export function tubeHouse(wall: string, sign: string, floors: number, k: number) {
   const m = new Mesher(), H = 3.5 + floors * 3.1, D = 8, f = D / 2, trim = k % 3 === 1 ? '#fff6e0' : '#f4f1ea'; m.box(wall, [0, H / 2, 0], [5.6, H, D]);
   // Tầng trệt: cửa cuốn kéo nửa chừng, trong nhà sáng đèn, kệ hàng
   m.box('#3a3f4a', [0, 1.45, f + 0.02], [4.6, 2.7, 0.08]); m.box('#ffdf9a', [0, 1.35, f + 0.05], [4.2, 2, 0.06]); for (let i = 0; i < 4; i++) m.box('#aeb6c0', [0, 2.62 - i * 0.13, f + 0.12], [4.3, 0.1, 0.07]); for (let i = -1; i <= 1; i++) { m.box(['#d8604a', '#4f9ad0', '#f0c04a'][(i + 1 + k) % 3], [i * 1.3, 0.55, f + 0.1], [0.9, 0.8, 0.1]); for (let q = -1; q <= 1; q++) dot(m, ['#7ac04a', '#ff8a5c', '#fff0c8', '#e84a6a'][(i + q + k + 4) % 4], [i * 1.3 + q * 0.27, 1.08, f + 0.12], 0.13); } for (const x of [-2.55, 2.55]) m.box(trim, [x, 1.5, f + 0.1], [0.34, 3, 0.24]);
@@ -51,10 +51,10 @@ function tubeHouse(wall: string, sign: string, floors: number, k: number) {
   if (k % 3 === 0) m.gable('#c0563a', [0, H + 0.2, -0.6], 5.8, D - 1, 1.7, '#e08a5a'); else { m.cyl('#c9d2da', [1.3, H + 1.3, -1.5], 0.75, 0.75, 1.7, [0, 0, HP], 14); for (const x of [0.7, 1.9]) m.box('#6a7078', [x, H + 0.5, -1.5], [0.1, 0.6, 1.1]); if (k % 3 === 1) { for (const x of [-2.4, 0]) for (const z of [0.6, 3.2]) m.box('#a8764a', [x, H + 1.3, z], [0.12, 2.2, 0.12]); for (let i = 0; i < 6; i++) m.box('#a8764a', [-1.2, H + 2.4, 0.5 + i * 0.55], [2.9, 0.1, 0.12]); for (let i = 0; i < 9; i++) dot(m, i % 3 ? '#5fa84a' : '#f0468a', [-2.4 + ((i * 0.73) % 2.5), H + 2.35 - (i % 3) * 0.25, 0.7 + ((i * 0.51) % 2.6)], 0.38); } else { m.cyl('#dfe4ea', [-1.6, H + 1.6, 1.4], 0.03, 0.03, 2.6, undefined, 5); for (let i = 0; i < 4; i++) m.box('#dfe4ea', [-1.6, H + 2 + i * 0.25, 1.4], [0.9 - i * 0.15, 0.03, 0.03]); } }
   return m.build();
 }
-const tubes = () => [['#f2d48a', '#d8362c', 3], ['#a8d0c4', '#2f6fd0', 4], ['#f0b8a0', '#38905a', 2], ['#e6e2d8', '#e8902c', 5], ['#b8c8e8', '#8a3fa0', 3], ['#f6e6b8', '#c02f5a', 4], ['#f0c8b8', '#2f8f9a', 3], ['#cfe0b8', '#d8702c', 2]].map(([a, b, n], i) => tubeHouse(a as string, b as string, n as number, i));
+export const tubes = () => [['#f2d48a', '#d8362c', 3], ['#a8d0c4', '#2f6fd0', 4], ['#f0b8a0', '#38905a', 2], ['#e6e2d8', '#e8902c', 5], ['#b8c8e8', '#8a3fa0', 3], ['#f6e6b8', '#c02f5a', 4], ['#f0c8b8', '#2f8f9a', 3], ['#cfe0b8', '#d8702c', 2]].map(([a, b, n], i) => tubeHouse(a as string, b as string, n as number, i));
 /** Mọi biển hiệu trên một đường gom chung một ảnh và một lệnh vẽ */
-type Sign = readonly [text: string, bg: string, fg: string];
-class Signs {
+export type Sign = readonly [text: string, bg: string, fg: string];
+export class Signs {
   P: number[] = []; N: number[] = []; U: number[] = []; I: number[] = []; L: readonly Sign[]; C = 4; R: number; d = new THREE.Object3D(); v = new THREE.Vector3();
   constructor(l: readonly Sign[]) { this.L = l; this.R = Math.ceil(l.length / 4); this.d.rotation.order = 'YXZ'; }
   put(at: { x: number; y: number; z: number; r?: number; s?: number }, p: V3, w: number, h: number, i: number) {
@@ -66,34 +66,34 @@ class Signs {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.U, 2)); g.setIndex(this.I); w.mesh(g, new THREE.MeshStandardMaterial({ map: tx, roughness: 0.6, emissive: '#ffffff', emissiveMap: tx, emissiveIntensity: lit }), false);
   }
 }
-const mixSign = (names: string[], cs: [string, string][]): Sign[] => names.map((n, i) => [n, ...cs[(i * 3 + (i >> 2)) % cs.length]] as const);
-const SHOPS = mixSign(['PHỞ GÀ TÍA', 'CƠM TẤM CÒI XE', 'CÀ PHÊ ỐC SÊN', 'BÁNH MÌ BỐN BÁNH', 'TIỆM TÓC BỜM NGỰA', 'VÁ XE HEO CON', 'TRÀ SỮA TRÂU CƯỜI', 'TẠP HÓA CHUỘT NHẮT', 'NHÀ SÁCH MÈO MUN', 'TIỆM VẢI RẮN HOA', 'HỦ TIẾU KHỈ CON', 'NHA KHOA CỌP CƯỜI', 'GUỐC MỘC CHÂN DÀI', 'MẮT KÍNH CÚ MÈO', 'CHÈ BA MÀU', 'NƯỚC MÍA SIÊU TỐC', 'BÚN BÒ NÓN LÁ', 'PHÒNG TẬP RỒNG LỬA', 'TIỆM HOA DÊ NÚI', 'GỎI CUỐN VỊT BẦU', 'KEM DỪA MÁT LẠNH', 'ĐÈN ĐIỆN ĐOM ĐÓM', 'BÁNH XÈO XÈO XÈO', 'SỬA XE NHANH NHƯ GIÓ'], [['#d8362c', '#fff3c8'], ['#1f5fb0', '#ffffff'], ['#ffd23a', '#a8201a'], ['#2a7a4a', '#fff6d8'], ['#fff6e0', '#c02f2a'], ['#7a3a9a', '#ffe9a8'], ['#e8702a', '#ffffff']]);
-const GOODS: Record<Goods, string[]> = { dry: ['KHÔ MẮM CÔ BA', 'GIA VỊ BÀ TƯ', 'TRÀ - CÀ PHÊ - HẠT'], cloth: ['VẢI LỤA CÔ ÚT', 'ÁO DÀI MAY NHANH', 'NÓN LÁ - KHĂN RẰN'], food: ['BÚN RIÊU DÌ SÁU', 'CHÈ THẬP CẨM', 'BÁNH CANH CUA'], fruit: ['TRÁI CÂY NGỌT LỊM', 'XOÀI - MÍT - CHÔM CHÔM', 'DƯA HẤU KHÔNG HẠT'] };
+export const mixSign = (names: string[], cs: [string, string][]): Sign[] => names.map((n, i) => [n, ...cs[(i * 3 + (i >> 2)) % cs.length]] as const);
+export const SHOPS = mixSign(['PHỞ GÀ TÍA', 'CƠM TẤM CÒI XE', 'CÀ PHÊ ỐC SÊN', 'BÁNH MÌ BỐN BÁNH', 'TIỆM TÓC BỜM NGỰA', 'VÁ XE HEO CON', 'TRÀ SỮA TRÂU CƯỜI', 'TẠP HÓA CHUỘT NHẮT', 'NHÀ SÁCH MÈO MUN', 'TIỆM VẢI RẮN HOA', 'HỦ TIẾU KHỈ CON', 'NHA KHOA CỌP CƯỜI', 'GUỐC MỘC CHÂN DÀI', 'MẮT KÍNH CÚ MÈO', 'CHÈ BA MÀU', 'NƯỚC MÍA SIÊU TỐC', 'BÚN BÒ NÓN LÁ', 'PHÒNG TẬP RỒNG LỬA', 'TIỆM HOA DÊ NÚI', 'GỎI CUỐN VỊT BẦU', 'KEM DỪA MÁT LẠNH', 'ĐÈN ĐIỆN ĐOM ĐÓM', 'BÁNH XÈO XÈO XÈO', 'SỬA XE NHANH NHƯ GIÓ'], [['#d8362c', '#fff3c8'], ['#1f5fb0', '#ffffff'], ['#ffd23a', '#a8201a'], ['#2a7a4a', '#fff6d8'], ['#fff6e0', '#c02f2a'], ['#7a3a9a', '#ffe9a8'], ['#e8702a', '#ffffff']]);
+export const GOODS: Record<Goods, string[]> = { dry: ['KHÔ MẮM CÔ BA', 'GIA VỊ BÀ TƯ', 'TRÀ - CÀ PHÊ - HẠT'], cloth: ['VẢI LỤA CÔ ÚT', 'ÁO DÀI MAY NHANH', 'NÓN LÁ - KHĂN RẰN'], food: ['BÚN RIÊU DÌ SÁU', 'CHÈ THẬP CẨM', 'BÁNH CANH CUA'], fruit: ['TRÁI CÂY NGỌT LỊM', 'XOÀI - MÍT - CHÔM CHÔM', 'DƯA HẤU KHÔNG HẠT'] };
 /** Bộ bàn ghế nhựa thấp với ly cà phê */
-function stools(a: string, b: string) { const m = new Mesher(); m.kind = 'gloss'; m.box(a, [0, 0.5, 0], [0.85, 0.07, 0.85]); for (const x of [-0.34, 0.34]) for (const z of [-0.34, 0.34]) m.box(a, [x, 0.25, z], [0.08, 0.5, 0.08]); for (const [x, z] of [[-0.95, 0.1], [0.95, -0.15], [0.1, 0.98]]) { m.cyl(b, [x, 0.32, z], 0.23, 0.29, 0.07, undefined, 10); m.cyl(b, [x, 0.15, z], 0.2, 0.3, 0.3, undefined, 8); } for (const [x, z] of [[-0.2, 0.1], [0.2, -0.12]]) { m.cyl('#5a3320', [x, 0.63, z], 0.075, 0.06, 0.18, undefined, 8); m.cyl('#fff6e6', [x, 0.73, z], 0.078, 0.075, 0.04, undefined, 8); } return m.build(); }
+export function stools(a: string, b: string) { const m = new Mesher(); m.kind = 'gloss'; m.box(a, [0, 0.5, 0], [0.85, 0.07, 0.85]); for (const x of [-0.34, 0.34]) for (const z of [-0.34, 0.34]) m.box(a, [x, 0.25, z], [0.08, 0.5, 0.08]); for (const [x, z] of [[-0.95, 0.1], [0.95, -0.15], [0.1, 0.98]]) { m.cyl(b, [x, 0.32, z], 0.23, 0.29, 0.07, undefined, 10); m.cyl(b, [x, 0.15, z], 0.2, 0.3, 0.3, undefined, 8); } for (const [x, z] of [[-0.2, 0.1], [0.2, -0.12]]) { m.cyl('#5a3320', [x, 0.63, z], 0.075, 0.06, 0.18, undefined, 8); m.cyl('#fff6e6', [x, 0.73, z], 0.078, 0.075, 0.04, undefined, 8); } return m.build(); }
 /** Chậu cây kiểng */
-function pots(k: number) { const m = new Mesher(); for (let i = 0; i < 3; i++) { const x = (i - 1) * 0.72, s = 0.85 + ((i + k) % 3) * 0.16; m.cyl(['#c0603f', '#e8e2d4', '#4f7f9a'][(i + k) % 3], [x, 0.24 * s, 0], 0.3 * s, 0.21 * s, 0.48 * s, undefined, 10); m.cyl('#5a4030', [x, 0.47 * s, 0], 0.26 * s, 0.26 * s, 0.04, undefined, 10); if ((i + k) % 3 === 2) { for (let q = 0; q < 7; q++) m.cone('#4f9a4a', [x + Math.sin(q * 0.9) * 0.12, 0.85 * s, Math.cos(q * 0.9) * 0.12], 0.07, 0.8, [Math.cos(q * 0.9) * 0.35, 0, -Math.sin(q * 0.9) * 0.35], 4, '#b8d86a'); } else { dot(m, '#3f8a3c', [x, 0.8 * s, 0], [0.36, 0.38, 0.34], '#8ccc55'); for (let q = 0; q < 5; q++) dot(m, ['#ffcf3a', '#f0467a'][(i + k) % 2], [x + Math.sin(q * 2.1) * 0.27, (0.86 + (q % 3) * 0.12) * s, Math.cos(q * 2.1) * 0.27], 0.075); } } return m.build(); }
+export function pots(k: number) { const m = new Mesher(); for (let i = 0; i < 3; i++) { const x = (i - 1) * 0.72, s = 0.85 + ((i + k) % 3) * 0.16; m.cyl(['#c0603f', '#e8e2d4', '#4f7f9a'][(i + k) % 3], [x, 0.24 * s, 0], 0.3 * s, 0.21 * s, 0.48 * s, undefined, 10); m.cyl('#5a4030', [x, 0.47 * s, 0], 0.26 * s, 0.26 * s, 0.04, undefined, 10); if ((i + k) % 3 === 2) { for (let q = 0; q < 7; q++) m.cone('#4f9a4a', [x + Math.sin(q * 0.9) * 0.12, 0.85 * s, Math.cos(q * 0.9) * 0.12], 0.07, 0.8, [Math.cos(q * 0.9) * 0.35, 0, -Math.sin(q * 0.9) * 0.35], 4, '#b8d86a'); } else { dot(m, '#3f8a3c', [x, 0.8 * s, 0], [0.36, 0.38, 0.34], '#8ccc55'); for (let q = 0; q < 5; q++) dot(m, ['#ffcf3a', '#f0467a'][(i + k) % 2], [x + Math.sin(q * 2.1) * 0.27, (0.86 + (q % 3) * 0.12) * s, Math.cos(q * 2.1) * 0.27], 0.075); } } return m.build(); }
 /** Cột điện và những búi dây vắt dọc phố */
-function powerLines(w: World, ps: P[]) {
+export function powerLines(w: World, ps: P[]) {
   const m = new Mesher(); m.cyl('#a8a49a', [0, 4.6, 0], 0.13, 0.2, 9.2, undefined, 8); for (const y of [8.6, 7.7]) m.box('#6a6258', [0, y, 0], [1.9, 0.12, 0.12]); m.cyl('#7a828c', [0.42, 6.7, 0], 0.3, 0.3, 0.8, undefined, 10); m.box('#5a626c', [0, 5.6, 0.2], [0.5, 0.7, 0.3]); m.box('#4a5058', [0, 7.1, 1.1], [0.07, 0.07, 2.2]); m.box('#dfe4ea', [0, 7.05, 2.2], [0.24, 0.1, 0.7]); w.inst(m.build(), ps); const g = new Mesher(), at = (p: P, x: number, y: number): V3 => [p.x + Math.cos(p.r) * x, p.y + y, p.z - Math.sin(p.r) * x];
   for (const s of [-1, 1]) { const l = ps.filter((p) => p.side === s); l.forEach((a, i) => { const b = l[(i + 1) % l.length], L = Math.hypot(a.x - b.x, a.z - b.z); if (L > 30 || L < 4) return; [[-0.85, 8.7, 0.7], [0.85, 8.7, 0.9], [-0.6, 7.8, 1.2], [0.5, 7.8, 0.8], [0.1, 6.3, 1.0]].forEach(([x, y, sag]) => { const A = at(a, x, y), B = at(b, x, y); let q = A; for (let k = 1; k <= 5; k++) { const u = k / 5, n: V3 = [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u - sag * 4 * u * (1 - u), A[2] + (B[2] - A[2]) * u]; g.add(WIRE, '#33343c', { p: [(q[0] + n[0]) / 2, (q[1] + n[1]) / 2, (q[2] + n[2]) / 2], r: aim(n[0] - q[0], n[1] - q[1], n[2] - q[2]), s: [0.028, Math.hypot(n[0] - q[0], n[1] - q[1], n[2] - q[2]), 0.028] }); q = n; } }); }); } if (g.parts.length) w.mesh(g.build(), matte, false);
 }
-const WIRE = new THREE.CylinderGeometry(1, 1, 1, 3, 1, true);
+export const WIRE = new THREE.CylinderGeometry(1, 1, 1, 3, 1, true);
 /** Đám sen: lá tròn nổi, lá vươn, hoa hồng và gương sen */
-function lotus(k: number) {
+export function lotus(k: number) {
   const m = new Mesher(), q = new Rng(k * 7 + 2); m.kind = 'plain'; const pad = new THREE.CircleGeometry(1, 14, 0.25, 5.8).rotateX(-HP); for (let i = 0; i < 9; i++) { const a = q.range(0, 6.28), d = q.range(0.3, 2.1), s = q.range(0.45, 0.85), up = i > 5 ? q.range(0.35, 0.7) : 0.03; if (up > 0.1) m.cyl('#5a8a3a', [Math.cos(a) * d, up / 2, Math.sin(a) * d], 0.03, 0.03, up, undefined, 5); m.add(pad, i % 2 ? '#4f9a4a' : '#69b052', { p: [Math.cos(a) * d, up, Math.sin(a) * d], r: [up > 0.1 ? 0.2 : 0, a, 0], s: [s, 1, s] }); }
   for (let i = 0; i < 3; i++) { const a = q.range(0, 6.28), d = q.range(0.2, 1.7), x = Math.cos(a) * d, z = Math.sin(a) * d, h = q.range(0.55, 1); m.cyl('#5a8a3a', [x, h / 2, z], 0.03, 0.03, h, undefined, 5); for (const [n, r] of [[6, 0.2], [5, 0.11]]) for (let p = 0; p < n; p++) { const b = (p / n) * 6.283 + r * 9; m.add(SB, '#ff7fae', { p: [x + Math.cos(b) * r, h + 0.12, z + Math.sin(b) * r], s: [0.085, 0.24, 0.05], r: [0, -b + HP, 0] }, '#ffe0ea'); } m.cyl('#f2d24a', [x, h + 0.1, z], 0.09, 0.05, 0.12, undefined, 8); } return m.build();
 }
-function tower(c: string, c2: string, H: number, W: number) { const m = new Mesher(); m.box(c, [0, H / 2, 0], [W, H, W], undefined, c2); for (let y = 3; y < H - 1; y += 3.4) m.box('#eef3f6', [0, y, 0], [W + 0.25, 0.5, W + 0.25]); for (const s of [-1, 1]) for (const q of [-1, 1]) m.box('#dfe6ea', [s * W / 2, H / 2, q * W / 2], [0.7, H, 0.7]); m.box('#c9d2d8', [0, H + 1.2, 0], [W * 0.6, 2.4, W * 0.6]); return m.build(); }
+export function tower(c: string, c2: string, H: number, W: number) { const m = new Mesher(); m.box(c, [0, H / 2, 0], [W, H, W], undefined, c2); for (let y = 3; y < H - 1; y += 3.4) m.box('#eef3f6', [0, y, 0], [W + 0.25, 0.5, W + 0.25]); for (const s of [-1, 1]) for (const q of [-1, 1]) m.box('#dfe6ea', [s * W / 2, H / 2, q * W / 2], [0.7, H, 0.7]); m.box('#c9d2d8', [0, H + 1.2, 0], [W * 0.6, 2.4, W * 0.6]); return m.build(); }
 /** Mặt cầu cạn: dầm hai bên, đáy và trụ */
-function deck(w: World, t: Track, y0: number, base: (x: number) => number, col: string) {
+export function deck(w: World, t: Track, y0: number, base: (x: number) => number, col: string) {
   const mt = flat(col), L = t.limit + 0.7, m = new Mesher(); for (const [a, b] of runs(t, (i) => t.samples[i].y > y0)) {
     for (const s of [-1, 1]) w.strip(t, a, b, () => [s * L, 0], () => [s * L, 0], mt); for (const s of [-1, 1]) w.strip(t, a, b, (y) => [s * L, y + 0.1], (y) => [s * L, Math.max(y - 1.5, -0.4)], mt, 4, true); w.strip(t, a, b, (y) => [-L, y - 1.5], (y) => [L, y - 1.5], mt);
     for (let i = a + 6; i < b; i += 19) { const p = t.at(i), g = base(p.x), h = p.y - 1.5 - g; if (h < 1.5) continue; for (const s of [-0.5, 0.5]) m.cyl(col, [p.x + p.rx * L * s, g + h / 2, p.z + p.rz * L * s], 0.8, 0.9, h, undefined, 10); m.box(col, [p.x, p.y - 2, p.z], [2, 0.9, L * 1.7], [0, p.h + HP, 0]); }
   } if (m.parts.length) w.mesh(m.build());
 }
 /** Cầu cạn metro thẳng, tàu chạy qua lại; trụ tránh mặt đường */
-function metro(w: World, t: Track, a: [number, number], b: [number, number], y: number, delay: number) {
+export function metro(w: World, t: Track, a: [number, number], b: [number, number], y: number, delay: number) {
   const m = new Mesher(), dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), ry = Math.atan2(dx, dz), c: V3 = [(a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2]; m.box('#c9ccd0', c, [5.4, 1, L], [0, ry, 0]); for (const s of [-1, 1]) m.box('#e4e7ea', [c[0] + Math.cos(ry) * 2.6 * s, y + 0.9, c[2] - Math.sin(ry) * 2.6 * s], [0.25, 1, L], [0, ry, 0]);
   for (let s = 10; s < L; s += 21) { const x = a[0] + (dx * s) / L, z = a[1] + (dz * s) / L; if (nearest(t, x, z)[0] < t.limit + 2.6) continue; const g = x > RIVER[0] && x < RIVER[1] ? -6 : -0.4; m.cyl('#b8bcc2', [x, (y + g) / 2, z], 1, 1.15, y - g, undefined, 12); m.box('#c4c8cd', [x, y - 0.9, z], [5, 1, 1.8], [0, ry, 0]); } w.mesh(m.build());
   for (let i = 0; i < 4; i++) { const z = (i - 1.5) * 12.4, e = i === 3; m.rbox('#f4f7fa', [0, 2.1, z], [3.1, 3, 12], 0.4); m.box('#2f7fd0', [0, 1.2, z], [3.16, 0.55, 11.4]); m.box('#ffc83a', [0, 0.82, z], [3.16, 0.16, 11.4]); for (let k = -2; k <= 2; k++) m.box('#33475a', [0, 2.5, z + k * 2.2], [3.18, 1.05, 1.5]); if (e || i === 0) { const s = e ? 1 : -1; m.box('#22303c', [0, 2.5, z + s * 6], [2.4, 1.2, 0.1]); m.pair('#fff6c8', [1, 1.1, z + s * 6.02], [0.22, 0.16, 0.06]); } }
@@ -101,13 +101,17 @@ function metro(w: World, t: Track, a: [number, number], b: [number, number], y: 
 }
 
 // ---------- Sài Gòn ----------
-function saigon(w: World, t: Track, r: Rng, bx: number[]) {
+export function saigon(w: World, t: Track, r: Rng, bx: number[]) {
   const S = t.samples, inRiver = (x: number) => x > RIVER[0] - 3 && x < RIVER[1] + 3, base = (x: number) => (x > RIVER[0] && x < RIVER[1] ? -6 : -0.4), L = t.limit + 0.45;
   w.water('#4f8f86', -2.2, RIVER[1] - RIVER[0] + 8, 1000, 101, 0, 0.05); const bank = new Mesher(); for (const x of RIVER) { bank.box('#c4bba8', [x, -1.6, 0], [1.6, 3.6, 760]); } w.mesh(bank.build());
   deck(w, t, 0.9, base, '#c4c8cc');
   // Hầm Thủ Thiêm: tường chắn, nắp hầm, trần và dải đèn
-  const wall = flat('#d8cfb8'), HH = 6.4, roofed = (i: number) => S[i].y < -HH - 0.5;
-  for (const [a, b] of runs(t, (i) => S[i].y < -0.15)) { for (const s of [-1, 1]) { w.strip(t, a, b, (y) => [s * L, y - 0.1], () => [s * L, 0.9], wall, 4, true); w.strip(t, a, b, (y) => [s * (L - 0.04), y + 1.2], (y) => [s * (L - 0.04), y + 1.9], flat('#d8862c')); } }
+  /* Tường ốp gạch: tấm kem có mạch, dải sóng sông Sài Gòn xanh ngọc chạy giữa, bông sen cách quãng */
+  const tile = w.canvasTex(256, 1024, (g) => { g.fillStyle = '#e6dcc4'; g.fillRect(0, 0, 256, 1024); for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x * 3 + y * 5) % 4 ? 'rgba(255,250,235,.35)' : 'rgba(176,156,122,.22)'; g.fillRect(x * 64 + 2, y * 128 + 2, 60, 124); } g.strokeStyle = 'rgba(120,102,78,.5)'; g.lineWidth = 3; for (let y = 0; y <= 8; y++) { g.beginPath(); g.moveTo(0, y * 128); g.lineTo(256, y * 128); g.stroke(); } for (let x = 0; x <= 4; x++) { g.beginPath(); g.moveTo(x * 64, 0); g.lineTo(x * 64, 1024); g.stroke(); }
+    const wave = (x0: number, amp: number, c: string, wd: number, ph: number) => { g.strokeStyle = c; g.lineWidth = wd; g.beginPath(); for (let y = -20; y <= 1044; y += 8) g.lineTo(x0 + Math.sin((y / 1024) * Math.PI * 8 + ph) * amp, y); g.stroke(); }; wave(136, 13, '#17766f', 46, 0); wave(142, 13, '#2fa596', 24, 0.5); wave(150, 12, '#f4ecd2', 6, 0.9); wave(108, 10, '#f0a53a', 9, 0.2);
+    for (const y of [256, 768]) for (let k = -2; k <= 2; k++) { g.save(); g.translate(178, y); g.rotate(k * 0.52); g.fillStyle = k % 2 ? '#f08aa6' : '#e8587e'; g.beginPath(); g.ellipse(26, 0, 27, 10, 0, 0, 7); g.fill(); g.restore(); } }); tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+  const wall = new THREE.MeshStandardMaterial({ map: tile, roughness: 0.55, side: THREE.DoubleSide }), HH = 6.4, roofed = (i: number) => S[i].y < -HH - 0.5;
+  for (const [a, b] of runs(t, (i) => S[i].y < -0.15)) { for (const s of [-1, 1]) { w.strip(t, a, b, (y) => [s * L, y - 0.1], () => [s * L, 0.9], wall, 26, true); w.strip(t, a, b, (y) => [s * (L - 0.04), y + 1.2], (y) => [s * (L - 0.04), y + 1.9], flat('#d8862c')); } }
   for (const [a, b] of runs(t, (i) => S[i].y < -0.15 && !(S[i].x > RIVER[0] && S[i].x < RIVER[1]))) for (const s of [-1, 1]) w.strip(t, a, b, () => [s * (L + 0.3), 0.02], () => [s * (L + 15), -0.24], flat('#b4aea2'));
   for (const [a, b] of runs(t, (i) => roofed(i))) {
     w.strip(t, a, b, (y) => [-L, y + HH], (y) => [L, y + HH], flat('#b9b09c'), 4, true); w.strip(t, a, b, () => [-L - 15, -0.12], () => [L + 15, -0.12], flat('#a9a49a'), 4, true).visible = true;
@@ -155,9 +159,9 @@ function saigon(w: World, t: Track, r: Rng, bx: number[]) {
 }
 
 // ---------- Chợ Bến Thành ----------
-const HALL = { x0: -112, x1: 112, z0: -84, z1: 76 };
-type Goods = 'dry' | 'cloth' | 'food' | 'fruit';
-function stall(kind: Goods, k: number) {
+export const HALL = { x0: -112, x1: 112, z0: -84, z1: 76 };
+export type Goods = 'dry' | 'cloth' | 'food' | 'fruit';
+export function stall(kind: Goods, k: number) {
   const m = new Mesher(), q = new Rng(k * 13 + kind.length), W = 5, C = ['#d8362c', '#2f7fc0', '#38905a', '#e8902c'][k % 4];
   for (const x of [-2.4, 2.4]) for (const z of [-1.5, 1.4]) m.box('#6a7078', [x, 1.75, z], [0.1, 3.5, 0.1]); m.box(C, [0, 3.35, 1.45], [W, 0.75, 0.12]); m.box(k % 2 ? '#e9dcc0' : C, [0, 3.6, 0.2], [W + 0.2, 0.08, 3.4], [0.07, 0, 0]); m.box('#a8764a', [0, 0.5, 0.7], [W, 1, 1.5]);
   person(m, ['#e87a9a', '#5fa0c8', '#c8a04a'][k % 3], q.range(-1.4, 1.4), 0.5, -0.7, k % 2 === 0);
@@ -167,7 +171,7 @@ function stall(kind: Goods, k: number) {
   if (kind === 'fruit') { m.kind = 'gloss'; const cs = ['#e8362c', '#ff9a2c', '#7ac043', '#ffd43a', '#8a3a8a', '#f07aa0', '#5a9a34']; for (let c = 0; c < 5; c++) for (const [z, y] of [[1.15, 1.1], [0.35, 1.45]]) { const x = -2 + c, col = cs[(c + k * 2 + (z > 1 ? 0 : 3)) % 7]; m.box('#d8b070', [x, y - 0.02, z], [0.94, 0.2, 0.75]); for (const [a, b, d] of [[-0.25, 0, -0.18], [0.25, 0, -0.18], [-0.25, 0, 0.18], [0.25, 0, 0.18], [0, 0.26, 0]]) m.add(SB, col, { p: [x + a, y + 0.24 + b, z + d], s: 0.23 }); } for (let i = 0; i < 5; i++) m.add(SB, '#ffd43a', { p: [-1.8 + i * 0.9, 2.5, 0.9], s: [0.2, 0.42, 0.2] }); }
   return m.build();
 }
-function benthanh(w: World, t: Track, r: Rng, bx: number[]) {
+export function benthanh(w: World, t: Track, r: Rng, bx: number[]) {
   const { x0, x1, z0, z1 } = HALL, inside = (p: { x: number; z: number }, e = 0) => p.x > x0 + e && p.x < x1 - e && p.z > z0 + e && p.z < z1 - e, m = new Mesher(), S = t.samples, H = 10, top = 21, mid = (z0 + z1) / 2, W = t.limit + 1.4;
   // Nền gạch trong chợ
   const tl = w.canvasTex(256, 256, (g) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#d8c6a4' : '#b88a68'; g.fillRect(x * 32, y * 32, 31, 31); } }); tl.repeat.set(20, 14); const fl = w.mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-HP), new THREE.MeshStandardMaterial({ map: tl, roughness: 0.6 }), false); fl.position.set(0, -0.18, mid);
@@ -203,26 +207,26 @@ function benthanh(w: World, t: Track, r: Rng, bx: number[]) {
 }
 
 // ---------- Hội An ----------
-function hoian(w: World, t: Track, r: Rng, bx: number[]) {
+export function hoian(w: World, t: Track, r: Rng, bx: number[]) {
   const S = t.samples, m = new Mesher(), g = new Mesher(), W = t.limit; w.water('#24485a', -1.7, 1000, 130, 0, 0, 0.02, 34, 0.07); deck(w, t, 1.1, () => -5, '#b39a78');
   // Kè đá dọc sông
   for (const [a, b] of runs(t, (i) => S[i].y <= 1.25)) w.strip(t, a, b, (y) => [-W - 0.5, y], () => [-W - 1.6, -4], flat('#8f8272'), 4);
-  const cols = ['#ff5a4d', '#ffc23d', '#ff7ac0', '#5fd0ff', '#8be36a', '#b07aff'], lantern = (q: Mesher, c: string, p: V3, s = 0.4) => { q.ball(c, p, [s, s * 1.15, s], undefined, '#ffe9b0'); };
+  const cols = LANTERNS, lantern = (q: Mesher, c: string, p: V3, s = 0.4) => { q.silk(c, p, s); };
   // Nhà cổ tường vàng, mái âm dương, cửa gỗ, giàn hoa giấy
   const hs = [['#eab03c', 1], ['#f0bf52', 2], ['#e2a035', 2], ['#f3cc74', 1], ['#d8963a', 2]].map(([c, fl], i) => {
     const w0 = 7.6, D = 8, h = (fl as number) * 3.3 + 0.8, f = D / 2; m.box(c as string, [0, h / 2, 0], [w0, h, D]); m.box('#6b4a34', [0, 0.35, f + 0.05], [w0, 0.7, 0.16]); m.gable('#6f4a3a', [0, h, 0], w0 + 0.8, D + 1.6, 2.7, '#a8705a'); for (let k = -5; k <= 5; k++) for (const s of [-1, 1]) m.box('#8a5a48', [k * 0.75, h + 1.28, s * (f + 0.8) * 0.5], [0.16, 0.16, (f + 0.8) * 1.17], [s * 0.6, 0, 0]);
     m.box('#8a5c4a', [0, 3.5, f + 0.8], [w0, 0.16, 1.9], [0.28, 0, 0]); for (const x of [-3.4, 3.4]) m.box('#5b3a28', [x, 1.7, f + 1.5], [0.2, 3.4, 0.2]); m.box('#5b3a28', [0, 1.5, f + 0.06], [5.4, 2.7, 0.12]); g.box('#ffc86a', [0, 1.6, f + 0.13], [2, 2.2, 0.05], undefined, '#ffe6a8'); for (const x of [-1.9, 1.9]) g.box('#ffbe5c', [x, 1.8, f + 0.13], [1.1, 1.4, 0.05]);
     if (fl === 2) { for (const x of [-2.3, 0, 2.3]) { g.box('#ffcf7a', [x, 5.3, f + 0.06], [1, 1.5, 0.05]); for (const s of [-1, 1]) m.box('#3f7a6a', [x + s * 0.85, 5.3, f + 0.09], [0.6, 1.7, 0.08]); } m.box('#5b3a28', [0, 4.2, f + 0.5], [w0, 0.14, 1]); for (let k = -6; k <= 6; k++) m.box('#5b3a28', [k * 0.58, 4.6, f + 0.95], [0.08, 0.8, 0.08]); m.box('#5b3a28', [0, 5, f + 0.95], [w0, 0.1, 0.12]); }
-    if (i % 2 === 0) for (let k = 0; k < 16; k++) dot(m, k % 4 ? ['#f0468a', '#e84aa8'][i % 4 ? 1 : 0] : '#4f8f3a', [1 + (k * 0.77) % 2.8, h - 0.5 + ((k * 0.53) % 1.2) - k * 0.06, f + 0.3 + ((k * 0.37) % 0.6)], 0.42); for (const x of [-2.6, 0, 2.6]) lantern(g, cols[(i + x + 6 | 0) % 6], [x, 2.75, f + 1.6]); return [m.build(), g.build()] as const; });
+    if (i % 2 === 0) for (let k = 0; k < 16; k++) dot(m, k % 4 ? ['#f0468a', '#e84aa8'][i % 4 ? 1 : 0] : '#4f8f3a', [1 + (k * 0.77) % 2.8, h - 0.5 + ((k * 0.53) % 1.2) - k * 0.06, f + 0.3 + ((k * 0.37) % 0.6)], 0.42); for (const x of [-2.6, 0, 2.6]) lantern(g, cols[(i + x + 6 | 0) % cols.length], [x, 2.75, f + 1.6]); return [m.build(), g.build()] as const; });
   const outer = [...rows(t, 8.1, 7, (p) => Math.abs(p.z) > 38 || (Math.abs(p.z) > 27 && Math.abs(p.x) < 128), [1], 5.5)].map((p) => ({ ...p, y: 0.25 })), back = w.scatter(t, r, bx, 150, 11, 40, 62).filter((p) => Math.abs(p.z - hoai(p.x)) > 52).map((p) => ({ ...p, r: (p.z > 0 ? Math.PI : 0) + r.range(-0.1, 0.1) }));
   hs.forEach(([a, b], i) => { const l = [...outer, ...back].filter((_, k) => (k * 3 + (k >> 2)) % 5 === i); w.inst(a, l); w.inst(b, l, glow, false); }); { const N = ['TRÀ QUÁN PHỐ CỔ', 'CAO LẦU BÀ BẢY', 'TIỆM ĐÈN LỒNG', 'MAY ĐO ÁO DÀI', 'GỐM NUNG LỬA', 'CƠM GÀ PHỐ', 'TÒ HE TÒ TE', 'TRANH LÁ BỒ ĐỀ'], sg = new Signs(mixSign(N, [['#5b2a1a', '#ffd76a'], ['#7a2418', '#ffe6a0'], ['#2f4a3a', '#ffe0a0']])); outer.forEach((p, i) => sg.put(p, [0, 3.5, 5.85], 4, 0.64, (i * 3) % N.length)); sg.build(w, 0.55); }
   deal(w, [pots(0), pots(1), pots(2)], rows(t, 9.5, 3.1, (p) => p.y < 1 && Math.sin(p.at * 210) > -0.3, [1], 1.4).map((p) => ({ ...p, y: 0.25 })));
   w.strings(t, 19, cols, true);
   // Chùa Cầu phía tây, cầu An Hội kết đèn phía đông
   const span = (x: number) => runs(t, (i) => Math.abs(S[i].z) < 15 && S[i].x * x > 0)[0]; { const [a, b] = span(-1), q = W + 1.1; const mk = (u0: number, u1: number, y0: number, y1: number, c: string) => w.strip(t, a, b, (y) => [u0, y + y0], (y) => [u1, y + y1], flat(c, { side: THREE.DoubleSide }), 2, true); for (const s of [-1, 1]) { mk(s * (q + 1.6), s * q * 0.5, 6.9, 9.2, '#7a4a38'); mk(s * q * 0.5, 0, 9.2, 11.4, '#8a5442'); mk(s * (q - 0.3), s * (q - 0.3), 0, 1.5, '#8f3a2c'); mk(s * (q - 0.2), s * (q - 0.2), 6.1, 7, '#a8462f'); }
-    for (let i = a; i <= b; i += 5) { const p = t.at(i); for (const s of [-1, 1]) { m.cyl('#8f3a2c', [p.x + p.rx * q * s, p.y + 3.5, p.z + p.rz * q * s], 0.32, 0.36, 7.2, undefined, 10); lantern(g, cols[(i + (s > 0 ? 2 : 0)) % 6], [p.x + p.rx * (q - 1.2) * s, p.y + 5.6, p.z + p.rz * (q - 1.2) * s], 0.5); } rod(m, '#7a3426', [p.x - p.rx * q, p.y + 7, p.z - p.rz * q], [p.x + p.rx * q, p.y + 7, p.z + p.rz * q], 0.2); }
+    for (let i = a; i <= b; i += 5) { const p = t.at(i); for (const s of [-1, 1]) { m.cyl('#8f3a2c', [p.x + p.rx * q * s, p.y + 3.5, p.z + p.rz * q * s], 0.32, 0.36, 7.2, undefined, 10); lantern(g, cols[(i + (s > 0 ? 2 : 0)) % cols.length], [p.x + p.rx * (q - 1.2) * s, p.y + 5.6, p.z + p.rz * (q - 1.2) * s], 0.5); } rod(m, '#7a3426', [p.x - p.rx * q, p.y + 7, p.z - p.rz * q], [p.x + p.rx * q, p.y + 7, p.z + p.rz * q], 0.2); }
     for (const i of [a, b]) { const p = t.at(i), s = i === a ? -1 : 1; for (const e of [-1, 1]) for (const [u0, h0, u1, h1] of [[q + 1.6, 6.9, q * 0.5, 9.2], [q * 0.5, 9.2, 0, 11.4]]) rod(m, '#d8b04a', [p.x + p.rx * e * u0, p.y + h0, p.z + p.rz * e * u0], [p.x + p.rx * e * u1, p.y + h1, p.z + p.rz * e * u1], 0.24); w.board('CHÙA CẦU', 6.4, 1.5, [p.x + p.tx * s * 0.4, p.y + 8, p.z + p.tz * s * 0.4], p.h + (s < 0 ? Math.PI : 0), '#6a2a1c', '#ffd76a', false); } }
-  { const [a, b] = span(1); for (let i = a; i <= b; i += 5) { const p = t.at(i); for (let k = 0; k <= 14; k++) { const u = (k / 14) * Math.PI, d = Math.cos(u) * (W + 1), y = p.y + 1 + Math.sin(u) * 7.5; if (i % 2 === a % 2 || true) lantern(g, cols[(k + i) % 6], [p.x + p.rx * d, y, p.z + p.rz * d], 0.36); if (k) { const v = ((k - 1) / 14) * Math.PI, e = Math.cos(v) * (W + 1); rod(m, '#4a3430', [p.x + p.rx * d, y, p.z + p.rz * d], [p.x + p.rx * e, p.y + 1 + Math.sin(v) * 7.5, p.z + p.rz * e], 0.07); } } } }
+  { const [a, b] = span(1); for (let i = a; i <= b; i += 5) { const p = t.at(i); for (let k = 0; k <= 14; k++) { const u = (k / 14) * Math.PI, d = Math.cos(u) * (W + 1), y = p.y + 1 + Math.sin(u) * 7.5; if (i % 2 === a % 2 || true) lantern(g, cols[(k + i) % cols.length], [p.x + p.rx * d, y, p.z + p.rz * d], 0.36); if (k) { const v = ((k - 1) / 14) * Math.PI, e = Math.cos(v) * (W + 1); rod(m, '#4a3430', [p.x + p.rx * d, y, p.z + p.rz * d], [p.x + p.rx * e, p.y + 1 + Math.sin(v) * 7.5, p.z + p.rz * e], 0.07); } } } }
   w.mesh(m.build()); w.mesh(g.build(), glow, false, false);
   // Ghe chở khách treo đèn lồng, hoa đăng trôi sông
   m.add(SB, '#6f4a30', { p: [0, 0.1, 0], s: [1.15, 0.7, 4.6] }); m.box('#a5774a', [0, 0.5, 0], [1.8, 0.1, 6]); person(m, '#3f5f8a', 0, 0.5, -3); person(m, '#e87a9a', 0.3, 0.2, 0.6, false); person(m, '#f4f1ea', -0.3, 0.2, 1.6, false); for (const z of [-1.6, 2.8]) m.cyl('#4a3430', [0, 1.7, z], 0.05, 0.05, 2.6); m.box('#4a3430', [0, 3, 0.6], [0.07, 0.07, 4.6]); for (let i = 0; i < 5; i++) lantern(g, cols[i], [0, 2.6, -1.4 + i], 0.32); const bt = m.build(), bl = g.build();
@@ -236,16 +240,16 @@ function hoian(w: World, t: Track, r: Rng, bx: number[]) {
 }
 
 /** Cây dừa: cả thân và tàu lá trong một khối */
-function palm() { const m = new Mesher(); m.cyl('#8a6a45', [0, 4, 0], 0.22, 0.4, 9, [0.08, 0, 0.05], 8); for (let i = 0; i < 13; i++) m.frond('#2f8544', '#9bd45e', [-0.2, 8.4, 0.35], i * 0.485, 4.2 + (i % 3) * 0.4, 0.5, i % 2 ? 0.55 : 1.15); for (let i = 0; i < 4; i++) m.ball('#7ba83f', [Math.sin(i * 1.6) * 0.45, 7.9, Math.cos(i * 1.6) * 0.45 + 0.3], 0.35); return [m.build(), null] as const; }
+export function palm() { const m = new Mesher(); m.cyl('#8a6a45', [0, 4, 0], 0.22, 0.4, 9, [0.08, 0, 0.05], 8); for (let i = 0; i < 13; i++) m.frond('#2f8544', '#9bd45e', [-0.2, 8.4, 0.35], i * 0.485, 4.2 + (i % 3) * 0.4, 0.5, i % 2 ? 0.55 : 1.15); for (let i = 0; i < 4; i++) m.ball('#7ba83f', [Math.sin(i * 1.6) * 0.45, 7.9, Math.cos(i * 1.6) * 0.45 + 0.3], 0.35); return [m.build(), null] as const; }
 /** Cây thốt nốt: thân đen thẳng, tán tròn bởi những lá quạt cứng */
-function thotnot(k: number) {
+export function thotnot(k: number) {
   const m = new Mesher(), H = 9.5 + k * 1.6, q = new Rng(k + 3); m.cyl('#5a4a3e', [0, H / 2, 0], 0.3, 0.5, H, undefined, 10, '#77665a'); m.cyl('#4a3c32', [0, H * 0.62, 0], 0.42, 0.42, H * 0.2, undefined, 10); for (let i = 0; i < 6; i++) m.torus('#483a30', [0, 1 + i * H * 0.15, 0], 0.42 - i * 0.02, 0.05, [HP, 0, 0]);
   for (let i = 0; i < 34; i++) { const y = 1 - (i / 33) * 1.55, a = i * 2.4, w = Math.sqrt(Math.max(0, 1 - y * y)), d: V3 = [Math.cos(a) * w, y, Math.sin(a) * w], dry = y < -0.32, L = q.range(2.3, 2.8), c = [d[0] * L * 0.5, H + 0.5 + d[1] * L * 0.5, d[2] * L * 0.5] as V3; if (i % 2) m.add(WIRE, '#7a8a3a', { p: [c[0] / 2, (H + 0.4 + c[1]) / 2, c[2] / 2], r: aim(c[0], c[1] - H - 0.4, c[2]), s: [0.06, Math.hypot(c[0], c[1] - H - 0.4, c[2]), 0.06] }); m.kind = 'plain'; m.add(fanLeaf, dry ? '#a8843c' : '#3f7f38', { p: c, r: aim(...d), s: [1.3, 1.45, 1.2] }, dry ? '#d0ac62' : '#a4cc58'); m.kind = null; }
   for (let i = 0; i < 7; i++) dot(m, '#3a2a2e', [Math.sin(i * 0.9) * 0.75, H - 0.25, Math.cos(i * 0.9) * 0.75], 0.32, '#6a4a3a'); return m.build();
 }
 
 // ---------- Miền Tây ----------
-function mientay(w: World, t: Track, r: Rng, bx: number[]) {
+export function mientay(w: World, t: Track, r: Rng, bx: number[]) {
   const m = new Mesher(), dry = (p: { x: number }) => Math.abs(p.x - CANAL) > 12; w.water('#5f9a86', -1.15, 26, 760, CANAL, 0, 0.05, 9); deck(w, t, 1.1, () => -3.4, '#c9c2b2');
   // Hàng rào tre dọc đường, cách quãng cho thấy đồng
   m.cyl('#a5774a', [0, 0.55, 0], 0.09, 0.11, 1.1, undefined, 6); m.box('#c79a63', [2.55, 0.85, 0], [5.2, 0.1, 0.1]); const f: { x: number; y: number; z: number; r: number }[] = []; for (const s of [-1, 1]) for (let i = 0; i < t.len / 5; i++) { const a = t.point(i * 5, (t.limit + 0.4) * s), b = t.point(i * 5 + 5, (t.limit + 0.4) * s); f.push({ ...a, r: Math.atan2(b.x - a.x, b.z - a.z) - HP }); } w.inst(m.build(), f);
@@ -275,7 +279,7 @@ function mientay(w: World, t: Track, r: Rng, bx: number[]) {
 }
 
 // ---------- Đèo Tây Bắc ----------
-function taybac(w: World, t: Track, r: Rng, bx: number[]) {
+export function taybac(w: World, t: Track, r: Rng, bx: number[]) {
   const m = new Mesher(), y = (x: number, z: number) => hAt(t, 'taybac', x, z), put = (l: ReturnType<World['scatter']>, f: (p: { x: number; y: number; z: number }, d: number) => boolean) => l.filter((p) => f(p, nearest(t, p.x, p.z)[3]));
   w.water('#0f9c86', -14.4, 90, 250, 0, 0, 0.14, 16, 0.09);
   // Thông trên sườn cao, hoa ban và đào ven đường
@@ -296,5 +300,5 @@ function taybac(w: World, t: Track, r: Rng, bx: number[]) {
   const white = new THREE.Color('#dde5ea'), C = new Sprites(900, false), F = new Sprites(500, false), cl: number[][] = []; for (let i = 0; i < 34; i++) { const a = r.range(0, 6.283), R = r.range(0, 74), x = Math.cos(a) * R, z = Math.sin(a) * R * 1.05, h = r.range(-3, 9) + (z > 0 ? 6 : 0); for (let k = 0; k < 24; k++) { const u = r.range(-1, 1), v = r.next() * (1 - u * u); cl.push([x + u * 15, h + v * 3.4, z + r.range(-6, 6), r.range(3, 6.5), 0.2, i]); } }
   w.anim.push((q) => { cl.forEach((c, i) => { const d = Math.sin(q * 0.05 + c[5]) * 12; C.put(i, c[0] + d, c[1] + Math.sin(q * 0.2 + c[5]) * 0.5, c[2] + Math.cos(q * 0.04 + c[5]) * 8, c[3], white, c[4]); }); C.done(cl.length); }); let n = 0; for (let i = 0; i < t.n && n < 495; i += 2) if (w.mist[i] > 0.3) for (const s of [-1, 1]) { const d = s * r.range(t.limit + 2, t.limit + 13), p = t.at(i); F.put(n++, p.x + p.rx * d, p.y + r.range(0.5, 5), p.z + p.rz * d, r.range(4, 8), white, 0.13 * clamp(w.mist[i], 0, 1)); } F.done(n); for (const s of [C, F]) { w.sprites.push(s); w.scene.add(s.mesh); }
 }
-export const PLACES: Record<Theme, (w: World, t: Track, r: Rng, bx: number[]) => void> = { saigon, benthanh, hoian, mientay, taybac };
+export const PLACES: Partial<Record<Theme, (w: World, t: Track, r: Rng, bx: number[]) => void>> = { saigon, benthanh, hoian, mientay, taybac };
 void BALL;

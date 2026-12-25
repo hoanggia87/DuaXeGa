@@ -1,5 +1,5 @@
 // Soi chỗ tốn: node tools/profile.mjs [đường,đường]. Vật nặng nhất trong cảnh, thời gian CPU mỗi khung, React vẽ lại, khung hình khựng.
-import { open } from './chrome.mjs'; const ids = (process.argv[2] ?? 'saigon,benthanh,hoian,mientay,taybac').split(','), port = process.argv[3] ?? 4910, wait = (m) => new Promise((r) => setTimeout(r, m));
+import { open } from './chrome.mjs'; import { TRACKS } from '../game/src/sim/track.ts'; const ids = process.argv[2]?.split(',') ?? TRACKS.map((t) => t.id), port = process.argv[3] ?? 4910, wait = (m) => new Promise((r) => setTimeout(r, m));
 const { browser, page, errs } = await open(`http://localhost:${port}`, 1600, 900); await page.waitForFunction(() => window.__g?.code); await wait(500);
 for (const id of ids) {
   const r = await page.evaluate(async (id) => {

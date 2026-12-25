@@ -1,5 +1,6 @@
 import { clamp, wrapAngle } from './math.ts';
-export type Theme = 'saigon' | 'benthanh' | 'hoian' | 'mientay' | 'taybac';
+import { MORE, type MapId } from './tracks/index.ts';
+export type Theme = 'saigon' | 'benthanh' | 'hoian' | 'mientay' | 'taybac' | MapId;
 export interface TrackDef {
   id: string; name: string; desc: string; theme: Theme;
   /** Điểm điều khiển [x, z, cao] */
@@ -85,5 +86,8 @@ export const TRACKS: TrackDef[] = [
   { id: 'taybac', name: 'Đèo Tây Bắc', desc: 'Dốc cao trên biển mây, ruộng bậc thang, có đoạn sương mù mịt', theme: 'taybac', half: 7.2, shoulder: 2.8,
     pts: [[0, -130, 0], [45, -126, 1], [88, -108, 5], [116, -76, 11], [112, -40, 17], [128, -4, 23], [122, 36, 29], [92, 64, 34], [82, 98, 38], [48, 122, 41], [8, 112, 42], [-28, 126, 40], [-64, 114, 35], [-84, 80, 29], [-114, 58, 23], [-126, 20, 17], [-104, -14, 12], [-112, -52, 7], [-92, -92, 3], [-46, -122, 0.4]],
     boxes: [0.12, 0.33, 0.56, 0.8], pads: [[0.05, 0], [0.22, 0], [0.38, 2], [0.72, -2]], jumps: [0.88], fog: [[0.27, 0.4], [0.64, 0.75]] },
+  ...MORE,
 ];
+/** Giải đấu chạy 5 đường đầu; các bản đồ tỉnh thành chơi lẻ ở Đua nhanh */
+export const CUP = 5;
 export const trackById = (id: string) => TRACKS.find((t) => t.id === id) ?? TRACKS[0];

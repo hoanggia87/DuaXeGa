@@ -32,6 +32,12 @@ export class Mesher {
     if (this.ao && S >= 0.08 && (src === BALL || o.half)) { const h = o.half ?? null; if (!h || Math.min(...h) > 0.05) this.occ.push({ i: this.parts.length, inv: m.clone().invert(), h }); } this.parts.push(q); return this;
   }
   ball(c: string | number, p: V3, s: V3 | number, r?: V3, top?: string) { return this.add(BALL, c, { p, s, r }, top); }
+  /** Đèn lồng lụa Hội An: múi lụa căng quanh nan tre, sáng nhất ở bụng đèn, nắp gỗ và tua rua. Dành cho vật liệu tự sáng */
+  silk(c: string, p: V3, s: number) {
+    this.add(SILK, c, { p, s: [s, s * 1.08, s] }); const g = this.parts[this.parts.length - 1], C = g.attributes.color, k = new THREE.Color(), hot = new THREE.Color('#ffe9a6');
+    for (let i = 0; i < C.count; i++) { const y = SILK.attributes.position.getY(i), rib = Math.floor(i / 2) % 2, core = Math.max(0, 1 - Math.abs(y) * 1.15) ** 1.4; k.fromBufferAttribute(C, i).lerp(hot, core * (rib ? 0.5 : 0.24)).multiplyScalar(rib ? 0.66 : 0.4); C.setXYZ(i, k.r, k.g, k.b); }
+    this.add(CAP, '#3a1c12', { p: [p[0], p[1] + s * 1.04, p[2]], s: [s * 0.42, s * 0.16, s * 0.42] }); this.add(CAP, '#3a1c12', { p: [p[0], p[1] - s * 1.04, p[2]], s: [s * 0.42, s * 0.14, s * 0.42] }); return this.add(CAP, '#b8321c', { p: [p[0], p[1] - s * 1.5, p[2]], s: [s * 0.1, s * 0.8, s * 0.1] });
+  }
   /** Hai bên trái phải đối xứng */
   pair(c: string | number, p: V3, s: V3 | number, r: V3 = [0, 0, 0], g: THREE.BufferGeometry = BALL) { this.add(g, c, { p, s, r }); return this.add(g, c, { p: [-p[0], p[1], p[2]], s, r: [r[0], -r[1], -r[2]] }); }
   box(c: string | number, p: V3, s: V3, r?: V3, top?: string) { return this.add(Math.min(...s) >= 0.45 && Math.max(...s) < 60 ? bevel(s) : BOX, c, { p, s, r }, top); }
@@ -56,6 +62,10 @@ export class Mesher {
 }
 export const BALL = new THREE.SphereGeometry(1, 22, 16);
 const BALL_M = new THREE.SphereGeometry(1, 12, 9), BALL_S = new THREE.SphereGeometry(1, 8, 6), BALL_T = new THREE.SphereGeometry(1, 6, 4);
+/** 10 múi, mỗi múi hai hàng đỉnh riêng nên màu đổi gọn ở nan tre */
+const SILK = (() => { const P: number[] = [], I: number[] = [], R = [0.36, 0.78, 1, 0.78, 0.36], Y = [1, 0.62, 0, -0.62, -1], N = 10; for (let r = 0; r < 5; r++) for (let k = 0; k < N; k++) for (const e of [0, 0.5, 0.5, 1]) { const a = ((k + e) / N) * 6.28319, q = R[r] * (e === 0.5 ? 1.06 : 0.95); P.push(Math.cos(a) * q, Y[r], Math.sin(a) * q); } for (let r = 0; r < 4; r++) for (let k = 0; k < N; k++) for (const h of [0, 2]) { const a = (r * N + k) * 4 + h, b = a + N * 4; I.push(a, a + 1, b, a + 1, b + 1, b); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g; })();
+const CAP = new THREE.CylinderGeometry(1, 1, 1, 7);
+export const LANTERNS = ['#ff3a22', '#ff9a1c', '#ff5a1e', '#ffc21f', '#f0337a', '#ff3a22', '#2fc48a', '#ffa51f', '#3f8dff', '#ff6a1c'];
 export const BOX = new THREE.BoxGeometry(1, 1, 1);
 /** Khối hộp vát cạnh, vẫn 24 đỉnh như hộp thường. Pháp tuyến lấy theo mặt lớn nên cạnh bắt sáng mềm. Trả về khối đơn vị, lượng vát đã trừ hao tỉ lệ */
 const BEVEL = (() => {
