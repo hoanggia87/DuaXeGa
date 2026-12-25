@@ -228,3 +228,18 @@ Thời gian vẽ một khung hình, 4 người, 1920×1080, M1 Pro, đo bằng `
 - **Độ bền:** mất card đồ họa thì tự dừng rồi dựng lại đúng trận đang chạy; không có WebGL 2 thì có lời báo; có màn chờ khi mở trang.
 - **Điện thoại:** mức Tự động khởi đầu nhẹ hơn. Máy yếu thì giảm khử răng cưa, vật ở xa, rồi mới giảm độ nét. Sửa bố cục khi còn thanh địa chỉ Safari.
 - **Công cụ mới:** `tools/profile.mjs` (soi chỗ tốn), `tools/robust.mjs` (độ bền), `tools/sound.mjs` (đo tín hiệu âm thanh).
+
+## 13. Đã làm: duyệt hình lần cuối (25/12/2026)
+
+- **Ảnh trước và sau:** `docs/hinh/truoc-sau-ui.jpg`, `docs/hinh/truoc-sau-world.jpg` (trái là trước, phải là sau).
+- **Đã sửa:** màn chính luôn thấy mặt tay đua và không còn bị kéo ngang; lửa ống xả có hình khối (`render/flame.ts`); bóng xe mềm; đèn lồng lụa Hội An; trời Miền Tây xanh; sương Tây Bắc có chiều sâu; tranh tường trong hầm Sài Gòn; bục thắng có mặt trống đồng; màn thua có cảnh riêng; HUD, bản đồ nhỏ và nút tạm dừng rõ hơn.
+- **Bẫy cần nhớ:** `setViewOffset` của Three.js đổi `camera.aspect`. Gọi xong phải gán lại `aspect`. `tools/aspect.mjs` kiểm tỉ lệ hình ở mọi màn.
+
+## 14. Đã làm: 8 bản đồ tỉnh thành (25/12/2026)
+
+- **Ảnh:** `docs/hinh/ban-do-moi.jpg`. **Cấu trúc:** mỗi bản đồ tự chứa mọi thứ (màu trời, địa hình, nhạc, địa danh) theo kiểu `MapArt` trong `render/maps/index.ts`. Đồ dùng chung ở `render/maps/kit.ts`. `tayninh` mượn hàm của `dalat`, `ninhthuan` của `vungtau`, `halong` của `phuquoc`.
+- **Giải đấu** vẫn 5 chặng cũ (`CUP` trong `sim/track.ts`); bản đồ mới chơi ở Đua nhanh.
+- **Số đo 4 người, M1 Pro (ms):** Đà Lạt 7,1, Vũng Tàu 5,2, Phú Quốc 5,7, Cần Thơ 6,0, Hạ Long 5,4, Tây Ninh 6,0, Ninh Thuận 5,8, Hà Nội 6,4.
+- **Phỏng theo, chưa đối chiếu được ảnh thật:** tượng đài Quảng trường 16 Tháng 4, cổng Mộc Bài, cổng Nghinh Phong, cổng Vườn quốc gia Phú Quốc, cảng Tuần Châu, màu Dinh Bảo Đại.
+- **Khác thật có chủ ý:** dây cầu Bãi Cháy tỏa ra hai mép để không chắn đường chạy; khoảng cách địa lý được nén lại; khe hở Cầu Hôn và Tháp Rùa phóng to cho dễ thấy.
+

@@ -26,7 +26,7 @@ export function Setup({ browse }: { browse?: boolean }) {
       const r = progress.tracks[t.id], on = !rice && !cup && t.id === cfg.track, past = cup && resume !== null && i < resume;
       return <button type="button" key={t.id} className={`track${on ? ' on' : ''}${past ? ' past' : ''}`} aria-pressed={on} onClick={() => { act.tick('move'); act.choose({ track: t.id, ...(rice || cup ? { mode: 'quick' } : {}) }); }}>
         <Pic dir="tracks" id={t.id} />{cup && <em>{past ? <Icon name="check" /> : i + 1}</em>}<span><b>{t.name}</b><Stars n={r?.stars ?? 0} /></span></button>;
-    })}</div>
+    })}{!cup && !browse && players.length < 4 && <div className="scanin"><Qr /><small>Quét mã để thêm người chơi</small></div>}</div>
     <div className="live" ref={live}>{!rice && <Loop />}<div className="cap" key={rice ? 'rice' : def.id}><b>{rice ? 'Giành Lúa' : def.name}</b><span>{rice ? 'Hai phút trong sân rơm, ai giữ nhiều bông lúa vàng nhất thì thắng.' : def.desc}</span>
       <ul>{rice ? <><li><Icon name="clock" />2 phút</li><li><Icon name="hit" />Trúng đòn là rơi lúa</li>{!!rec?.best && <li className="best"><Icon name="trophy" />{rec.best} bông</li>}</> : <><li><Icon name="flag" />3 vòng × {info?.len ?? 0} m</li>{(info?.climb ?? 0) > 3 && <li><Icon name="next" />Chênh cao {info!.climb} m</li>}{!!rec?.best && <li className="best"><Icon name="trophy" />{fmt(rec.best)}</li>}</>}</ul></div></div>
     <div className="sheet plan">
