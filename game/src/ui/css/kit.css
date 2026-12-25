@@ -9,6 +9,7 @@ button:focus, input:focus { outline: none; }
 .btn.round { width: 2.9rem; padding: 0; }
 .btn:hover:not(:disabled) { transform: translateY(-.12rem); filter: brightness(1.05) saturate(1.05); box-shadow: inset 0 .12rem 0 rgb(255 255 255/.75), 0 calc(var(--e) + .12rem) 0 var(--lip), 0 calc(var(--e) + 1rem) 1.4rem -.4rem var(--drop); } .btn:hover:not(:disabled) .ic { transform: scale(1.14) rotate(-5deg); }
 .btn:active:not(:disabled) { transform: translateY(var(--e)); filter: brightness(.97); box-shadow: inset 0 .12rem .2rem rgb(60 20 0/.18), 0 0 0 var(--lip), 0 .2rem .4rem -.1rem var(--drop); transition-duration: .04s; }
+.btn.hit { animation: hit .34s var(--out); } @keyframes hit { 25% { scale: .95 .92; } 60% { scale: 1.035 1.04; } } .btn.hit .ic { animation: nod .4s var(--spring); } @keyframes nod { 30% { rotate: -14deg; scale: 1.2; } }
 .btn:disabled { filter: grayscale(.9); opacity: .55; }
 [data-by=key] :focus-visible { outline: .22rem solid #fff; outline-offset: .16rem; box-shadow: 0 0 0 .62rem var(--sky); } [data-by=key] .btn:focus-visible { box-shadow: inset 0 .12rem 0 rgb(255 255 255/.75), 0 0 0 .16rem #1c6fb8, 0 0 0 .58rem var(--sky); }
 

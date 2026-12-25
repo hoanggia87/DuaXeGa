@@ -4,7 +4,7 @@ import { asset } from '../../net.ts';
 import { Button, vars } from '../kit.tsx';
 import { fmt } from '../format.ts';
 import { act, useUi, type Racer } from '../store.ts';
-import { huds, spare, type HudView } from './bus.ts';
+import { huds, spare, type HudView, type Tone } from './bus.ts';
 import { Touch } from './Touch.tsx';
 
 export const rects = (n: number): [number, number, number, number][] => n <= 1 ? [[0, 0, 1, 1]] : n === 2 ? [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]] : [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]];
@@ -13,21 +13,23 @@ const pct = (v: number) => `${v * 100}%`;
 function Pane({ r, i, n, rice, laps }: { r: Racer; i: number; n: number; rice: boolean; laps: number }) {
   const root = useRef<HTMLDivElement>(null), [x, y, w, h] = rects(n)[i];
   useEffect(() => {
-    const el = root.current!, q = (s: string) => el.querySelector<HTMLElement>(s)!, was: Record<string, unknown> = {}, changed = (k: string, v: unknown) => was[k] !== v && ((was[k] = v), true); let msgLeft = 0;
-    const rk = q('.rank'), num = q('.rank b'), time = q('.time'), lap = q('.lapno'), item = q('.item'), img = q('.item img') as HTMLImageElement, count = q('.item b'), speed = q('.speed b'), msg = q('.msg'), warn = q('.warn'), pips = [...el.querySelectorAll<HTMLElement>('.pips i')], arc = [...el.querySelectorAll<HTMLElement>('.drift i')], drift = q('.drift');
+    const el = root.current!, q = (s: string) => el.querySelector<HTMLElement>(s)!, was: Record<string, unknown> = {}, changed = (k: string, v: unknown) => was[k] !== v && ((was[k] = v), true); let msgLeft = 0, chipLeft = 0; const queue: [string, Tone][] = [];
+    const rk = q('.rank'), num = q('.rank b'), time = q('.time'), lap = q('.lapno'), item = q('.item'), img = q('.item img') as HTMLImageElement, count = q('.item b'), speed = q('.speed b'), msg = q('.msg'), warn = q('.warn'), chip = q('.chip'), pips = [...el.querySelectorAll<HTMLElement>('.pips i')], arc = [...el.querySelectorAll<HTMLElement>('.drift i')], drift = q('.drift');
     const kick = (e: HTMLElement, c: string) => { e.classList.remove(c); void e.offsetWidth; e.classList.add(c); };
     huds.set(r.slot, {
       map: q('canvas') as HTMLCanvasElement,
-      say(text, secs) { msg.textContent = text; kick(msg, 'say'); msgLeft = secs; },
+      toast(text, tone) { if (queue.length > 2) queue.shift(); queue.push([text, tone]); },
+      say(text, secs) { chip.classList.remove('on'); chipLeft = 0; msg.textContent = text; kick(msg, 'say'); msgLeft = secs; },
       apply(v: HudView, dt) {
         const first = was.rank === undefined; if (changed('rank', v.rank)) { num.textContent = `${v.rank}`; rk.dataset.p = `${Math.min(4, v.rank)}`; if (!first) kick(rk, 'chg'); }
         if (changed('time', v.rice === null ? fmt(v.time) : `${v.left}`)) time.textContent = v.rice === null ? fmt(v.time) : `${v.left} giây`; if (v.rice !== null) el.classList.toggle('hurry', v.left <= 15);
         if (changed('lap', v.rice ?? v.lap)) { lap.textContent = v.rice === null ? `Vòng ${v.lap}/${v.laps}` : `${v.rice}`; if (v.rice !== null && !first) kick(lap, 'chg'); }
         pips.forEach((p, k) => { const f = Math.round((k < v.lap - 1 ? 1 : k > v.lap - 1 ? 0 : v.part) * 50) / 50; if (changed('p' + k, f)) p.style.setProperty('--f', `${f}`); });
         if (changed('speed', v.speed)) speed.textContent = `${v.speed}`; el.classList.toggle('bst', v.boost);
-        const id = v.rolling ? ITEM_IDS[Math.floor(performance.now() / 80) % ITEM_IDS.length] : v.item; if (changed('item', id)) { img.hidden = !id; if (id) img.src = asset(`items/${id}.png`); } if (changed('count', v.count)) count.textContent = v.count > 1 ? `×${v.count}` : '';
+        const id = v.rolling ? ITEM_IDS[Math.floor(performance.now() / 80) % ITEM_IDS.length] : v.item; if (v.item && !v.rolling && was.had !== v.item) kick(item, 'got'); was.had = v.rolling ? '' : v.item; if (was.count !== undefined && v.count < (was.count as number) && !v.rolling) kick(item, 'used'); if (changed('item', id)) { img.hidden = !id; if (id) img.src = asset(`items/${id}.png`); } if (changed('count', v.count)) count.textContent = v.count > 1 ? `×${v.count}` : '';
         item.classList.toggle('roll', v.rolling); item.classList.toggle('has', !!v.item && !v.rolling);
-        const d = Math.round(v.drift * 60) / 60; if (changed('drift', d)) { drift.classList.toggle('on', d > 0); arc.forEach((a, k) => a.style.setProperty('--f', `${Math.max(0, Math.min(1, d - k))}`)); } if (changed('tier', v.tier)) drift.dataset.t = `${v.tier}`;
+        const d = Math.round(v.drift * 60) / 60; if (changed('drift', d)) { drift.classList.toggle('on', d > 0); arc.forEach((a, k) => a.style.setProperty('--f', `${Math.max(0, Math.min(1, d - k))}`)); } if (changed('tier', v.tier)) { drift.dataset.t = `${v.tier}`; if (v.tier) kick(drift, 'beat'); }
+        if (chipLeft > 0) { if ((chipLeft -= dt) <= 0) chip.classList.remove('on'); } else if (queue.length && msgLeft <= 0 && (chipLeft -= dt) < -0.16) { const [text, tone] = queue.shift()!; chip.textContent = text; chip.dataset.tone = tone; kick(chip, 'on'); chipLeft = queue.length ? 0.8 : 1.3; }
         if (msgLeft > 0 && (msgLeft -= dt) <= 0) msg.textContent = ''; if (changed('warn', v.warn)) warn.textContent = v.warn;
       },
     });
@@ -41,7 +43,7 @@ function Pane({ r, i, n, rice, laps }: { r: Racer; i: number; n: number; rice: b
     <div className="rank"><b /><small>/8</small></div>
     <div className="speed"><b /><small>km/h</small></div>
     <div className="drift"><i /><i /><i /></div>
-    <div className="msg" /><div className="warn" />
+    <div className="chip" /><div className="msg" /><div className="warn" />
     {r.touch && <Touch />}
   </div></div>;
 }

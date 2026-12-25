@@ -1,9 +1,9 @@
-import { Pic, Button, Layer } from '../kit.tsx';
+import { Pic, Button, Layer, vars } from '../kit.tsx';
 import { Comb } from '../icons.tsx';
 import { TOUCH } from '../../settings.ts';
 import { act, type Ui } from '../store.ts';
 
-export const Loading = ({ info }: { info: NonNullable<Ui['loading']> }) => <div className="load" role="status">{info.track && <Pic dir="tracks" id={info.track} />}<div><b className="shout">{info.name}</b><span>Đang dựng đường đua…</span><i /></div></div>;
+export const Loading = ({ info }: { info: NonNullable<Ui['loading']> }) => <div className="load" role="status">{info.track && <Pic dir="tracks" id={info.track} />}<div><b className="shout">{info.name}</b>{info.crew.length > 0 && <p>{info.crew.map((c, i) => <span key={c} style={vars({ '--i': i })}><Pic dir="chars" id={c} /></span>)}</p>}<i /><em>{info.tip}</em></div></div>;
 export const Intro = ({ info }: { info: NonNullable<Ui['intro']> }) => <div className="fly" onClick={act.skip}><div>{info.stage && <small>{info.stage}</small>}<b className="shout">{info.name}</b><span>{info.desc}</span></div><p>{TOUCH ? 'Chạm để bỏ qua' : 'Bấm ĐỒ hoặc phím cách để bỏ qua'}</p></div>;
 export const Pause = () => <Layer className="veil" label="Tạm dừng" modal>
   <div className="sheet pause"><Comb /><h2>Tạm dừng</h2>

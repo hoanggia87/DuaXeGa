@@ -7,9 +7,9 @@ import type { Progress } from '../progress.ts';
 export interface UiPlayer { slot: number; tag: string; name: string; char: string; kart: string; step: number; ping: number; color: string; keyboard: boolean }
 export interface TrackInfo { len: number; climb: number; path: [number, number][]; box: [number, number, number, number] }
 export interface Racer { slot: number; name: string; color: string; touch: boolean }
-export interface ResultRow { id: string; char: string; name: string; color: string | null; score: string; points: number | null }
+export interface ResultRow { id: string; char: string; name: string; color: string | null; score: string; points: number | null; gain: number }
 export interface Result {
-  key: number; tone: 'win' | 'podium' | 'lose'; title: string; line: string; rank: number; stars: number;
+  key: number; tone: 'win' | 'podium' | 'lose'; title: string; line: string; rank: number; stars: number; from: number;
   gained: number; newBest: boolean; totalStars: number; stage: string; rows: ResultRow[];
   facts: { icon: string; label: string; value: string }[]; primary: 'next' | 'replay' | 'finish'; nextName: string; cup: boolean;
 }
@@ -17,14 +17,14 @@ export interface Ui {
   phase: 'lobby' | 'race' | 'pause' | 'results'; at: 'home' | 'play' | 'tracks'; dialog: 'settings' | null;
   players: UiPlayer[]; cfg: Cfg; room: { code: string; url: string }; online: boolean; track: TrackInfo | null;
   settings: Settings; progress: Progress; fullscreen: boolean; canFullscreen: boolean; resume: number | null;
-  loading: { name: string; track: string | null } | null; intro: { stage: string; name: string; desc: string } | null;
+  loading: { name: string; track: string | null; tip: string; crew: string[] } | null; intro: { stage: string; name: string; desc: string } | null;
   racers: Racer[]; big: string; curtain: number; result: Result | null;
 }
 export interface Actions {
   play(): void; keyboard(): void; home(): void; back(): void; tracks(): void; continueCup(): void; start(): void;
   command(slot: number, k: string, v?: string): void; choose(patch: Partial<Cfg>): void;
   pause(): void; resume(): void; skip(): void; restart(): void; lobby(): void; next(): void; nextTrack(): void;
-  set(patch: Partial<Settings>): void; fullscreen(): void; settings(open: boolean): void; tick(kind: 'move' | 'ok' | 'back'): void;
+  set(patch: Partial<Settings>): void; fullscreen(): void; settings(open: boolean): void; tick(kind: 'move' | 'ok' | 'back' | 'hover'): void; sting(kind: 'star' | 'record' | 'count', n?: number): void;
 }
 export const act = {} as Actions;
 

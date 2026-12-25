@@ -26,7 +26,7 @@ export function Setup({ browse }: { browse?: boolean }) {
       return <button type="button" key={t.id} className={`track${on ? ' on' : ''}${past ? ' past' : ''}`} aria-pressed={on} onClick={() => { act.tick('move'); act.choose({ track: t.id, ...(rice || cup ? { mode: 'quick' } : {}) }); }}>
         <Pic dir="tracks" id={t.id} />{cup && <em>{past ? <Icon name="check" /> : i + 1}</em>}<span><b>{t.name}</b><Stars n={r?.stars ?? 0} /></span></button>;
     })}</div>
-    <div className="live" ref={live}>{!rice && <Loop />}<div className="cap"><b>{rice ? 'Giành Lúa' : def.name}</b><span>{rice ? 'Hai phút trong sân rơm, ai giữ nhiều bông lúa vàng nhất thì thắng.' : def.desc}</span>
+    <div className="live" ref={live}>{!rice && <Loop />}<div className="cap" key={rice ? 'rice' : def.id}><b>{rice ? 'Giành Lúa' : def.name}</b><span>{rice ? 'Hai phút trong sân rơm, ai giữ nhiều bông lúa vàng nhất thì thắng.' : def.desc}</span>
       <ul>{rice ? <><li><Icon name="clock" />2 phút</li><li><Icon name="hit" />Trúng đòn là rơi lúa</li>{!!rec?.best && <li className="best"><Icon name="trophy" />{rec.best} bông</li>}</> : <><li><Icon name="flag" />3 vòng × {info?.len ?? 0} m</li>{(info?.climb ?? 0) > 3 && <li><Icon name="next" />Chênh cao {info!.climb} m</li>}{!!rec?.best && <li className="best"><Icon name="trophy" />{fmt(rec.best)}</li>}</>}</ul></div></div>
     <div className="sheet plan">
       <div className="field"><label>Chế độ</label><Choice label="Chế độ" items={MODES} value={cfg.mode} onChange={(mode) => act.choose({ mode })} /></div>

@@ -9,8 +9,8 @@ export const Pic = ({ dir, id }: { dir: 'chars' | 'karts' | 'items' | 'tracks'; 
 interface ButtonProps { children?: ReactNode; icon?: IconName; look?: 'gold' | 'cream' | 'night' | 'red'; size?: 's' | 'm' | 'l' | 'xl'; onClick(): void; disabled?: boolean; first?: boolean; label?: string; className?: string; sound?: 'ok' | 'back' }
 /** Nút nổi: đủ trạng thái thường, rê chuột, đang bấm, đang chọn bằng phím và khoá */
 export const Button = ({ children, icon, look = 'cream', size = 'm', onClick, disabled, first, label, className = '', sound = 'ok' }: ButtonProps) => (
-  <button type="button" className={`btn ${look} ${size}${children ? '' : ' round'} ${className}`} disabled={disabled} data-first={first || undefined} aria-label={label} title={label}
-    onClick={() => { act.tick(sound); onClick(); }}>{icon && <Icon name={icon} />}{children && <span>{children}</span>}</button>
+  <button type="button" className={`btn ${look} ${size}${children ? '' : ' round'} ${className}`} disabled={disabled} data-first={first || undefined} aria-label={label} title={label} onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !disabled) act.tick('hover'); }}
+    onClick={(e) => { act.tick(sound); const b = e.currentTarget; b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); onClick(); }}>{icon && <Icon name={icon} />}{children && <span>{children}</span>}</button>
 );
 
 export function Choice<T extends string>({ label, items, value, onChange }: { label: string; items: readonly (readonly [T, string])[]; value: T; onChange(v: T): void }) {
@@ -21,6 +21,16 @@ export const Switch = ({ label, on, onChange, disabled }: { label: string; on: b
 export const Slider = ({ label, value, onChange, onDone, disabled }: { label: string; value: number; onChange(v: number): void; onDone?(): void; disabled?: boolean }) => <div className="slider"><input type="range" min={0} max={100} step={5} value={value} disabled={disabled} aria-label={label} style={vars({ '--v': `${value}%` })} onChange={(e) => onChange(+e.target.value)} onPointerUp={onDone} onKeyUp={onDone} /><output>{value}</output></div>;
 export const Stars = ({ n, of = 3 }: { n: number; of?: number }) => <span className="stars" role="img" aria-label={`${n} trên ${of} sao`}>{Array.from({ length: of }, (_, i) => <i key={i} className={i < n ? 'on' : ''} style={vars({ '--i': i })}><Icon name="star" /></i>)}</span>;
 
+/** Số chạy từ `from` tới `to`, nhanh lúc đầu rồi chậm lại. Người bật Ít chuyển động thấy ngay số cuối */
+export function Count({ from = 0, to, wait = 0, ms = 900, show = (v) => `${Math.round(v)}` }: { from?: number; to: number; wait?: number; ms?: number; show?(v: number): string }) {
+  const el = useRef<HTMLSpanElement>(null), text = useRef(show); text.current = show;
+  useEffect(() => {
+    const put = (v: number) => { if (el.current) el.current.textContent = text.current(v); }; if (document.documentElement.classList.contains('calm') || from === to) return put(to);
+    let id = 0, shown = ''; const t0 = performance.now() + wait * 1000; put(from);
+    const step = (now: number) => { const u = Math.max(0, Math.min(1, (now - t0) / ms)); put(from + (to - from) * (1 - (1 - u) ** 3)); const s = el.current?.textContent ?? ''; if (u > 0 && s !== shown) { shown = s; act.sting('count'); } if (u < 1) id = requestAnimationFrame(step); }; id = requestAnimationFrame(step); return () => cancelAnimationFrame(id);
+  }, [from, to, wait, ms]);
+  return <span ref={el}>{show(to)}</span>;
+}
 /** Giữ phần tử thêm một nhịp để chạy hiệu ứng đóng */
 export function Presence({ show, ms = 200, children }: { show: boolean; ms?: number; children: ReactNode }) {
   const [gone, setGone] = useState(!show), kept = useRef<ReactNode>(null); if (show) kept.current = children;

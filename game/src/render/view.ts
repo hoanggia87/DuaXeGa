@@ -4,6 +4,7 @@ import { makeKart, type KartView } from './animals.ts';
 import { Mesher, matte, glow } from './mesher.ts';
 import { MODELS, SHOW, coco, duck, gift, mud, rice, star } from './items.ts';
 import { Actor, Spring, back, ease, hop } from './actor.ts';
+import { Feel, type Cue } from './feel.ts';
 import { ITEM_IDS, type ItemId } from '../sim/items.ts';
 import { Sprites } from './soft.ts';
 import { KartShadows } from './materials.ts';
@@ -23,25 +24,33 @@ interface Body { squash: Spring; pitch: Spring; v: number; rank: number; shield:
 /** Món đồ bật lên khỏi đầu khi vừa nhận hoặc vừa dùng */
 interface Pop { id: ItemId; k: number; t: number; T: number; big: number }
 
-interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; s: number; g: number; c: THREE.Color }
+interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; s: number; g: number; c: THREE.Color; /** hút về phía vật này */ to?: THREE.Vector3 }
 const MAXP = 820, GLOWS = 110, GOLD = new THREE.Color('#ffc94a'), LEAF = new THREE.Color('#fff0b8');
 class Particles {
   list: P[] = []; halo: [number, number, number, number, THREE.Color, number][] = []; sp = new Sprites(MAXP + GLOWS, true); mesh = this.sp.mesh;
   add(x: number, y: number, z: number, v: number, up: number, c: string, s: number, T: number, g = 9) { if (this.list.length >= MAXP) return; const r = () => (Math.random() - 0.5) * 2; this.list.push({ x, y, z, vx: r() * v, vy: up * (0.5 + Math.random() * 0.7), vz: r() * v, t: 0, T: T * (0.7 + Math.random() * 0.5), s: s * (0.6 + Math.random() * 0.7), g, c: new THREE.Color(c) }); }
   burst(e: { x: number; y: number; z: number }, n: number, v: number, up: number, cols: string[], s: number, T: number, g = 9) { for (let i = 0; i < n; i++) this.add(e.x, e.y + 0.8, e.z, v, up, cols[i % cols.length], s, T, g); }
-  step(dt: number) { this.list = this.list.filter((p) => (p.t += dt) < p.T); this.list.forEach((p, i) => { p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const u = p.t / p.T, smoke = p.g > 0 && p.g < 5; this.sp.put(i, p.x, p.y, p.z, p.s * (smoke ? 1.4 + u * 2.2 : 1.9 * (1 - u * 0.7)), p.c, smoke ? 0.4 * (1 - u) : -(1 - u), smoke ? 1 : 2.2); }); /* Quầng sáng của hộp quà, bông lúa, khiên */ let n = this.list.length; for (const h of this.halo) if (n < MAXP + GLOWS) this.sp.put(n++, h[0], h[1], h[2], h[3], h[4], -h[5]); this.halo.length = 0; this.sp.done(n); }
+  /** Vòng bụi hoặc tia toả đều sát mặt đất */
+  ring(e: { x: number; y: number; z: number }, n: number, v: number, c: string[], s: number, T: number, g = 2, up = 0.6) { const o = Math.random() * 6.283; for (let i = 0; i < n && this.list.length < MAXP; i++) { const a = o + (i / n) * 6.283, q = v * (0.85 + Math.random() * 0.3); this.list.push({ x: e.x + Math.cos(a) * 0.7, y: e.y + 0.25, z: e.z + Math.sin(a) * 0.7, vx: Math.cos(a) * q, vy: up * (0.6 + Math.random()), vz: Math.sin(a) * q, t: 0, T: T * (0.8 + Math.random() * 0.4), s: s * (0.8 + Math.random() * 0.5), g, c: new THREE.Color(c[i % c.length]) }); } }
+  /** Hạt bung ra rồi bị hút vào xe: cảm giác "nhặt được" */
+  gather(e: { x: number; y: number; z: number }, to: THREE.Vector3, n: number, c: string[], s = 0.2) { for (let i = 0; i < n && this.list.length < MAXP; i++) { this.add(e.x, e.y + 1.2, e.z, 7, 6, c[i % c.length], s, 0.62, 0); this.list[this.list.length - 1].to = to; } }
+  /** Pháo hoa: quả cầu tia sáng nổ trên cao */
+  shell(x: number, y: number, z: number, c: string[], v = 7) { for (let i = 0; i < 34 && this.list.length < MAXP; i++) { const a = Math.random() * 6.283, h = Math.random() * 2 - 1, q = Math.sqrt(1 - h * h) * v; this.list.push({ x, y, z, vx: Math.cos(a) * q, vy: h * v + 2, vz: Math.sin(a) * q, t: 0, T: 0.9 + Math.random() * 0.5, s: 0.34, g: 7, c: new THREE.Color(c[i % c.length]) }); } }
+  step(dt: number) { this.list = this.list.filter((p) => (p.t += dt) < p.T); this.list.forEach((p, i) => { if (p.to) { const w = (p.t / p.T) ** 2, m = 1 - damp(3 + w * 16, dt); p.x += (p.to.x - p.x) * (1 - m) * w * 2; p.y += (p.to.y + 1.6 - p.y) * (1 - m) * w * 2; p.z += (p.to.z - p.z) * (1 - m) * w * 2; p.vx *= m; p.vy *= m; p.vz *= m; } p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const u = p.t / p.T, smoke = p.g > 0 && p.g < 5; this.sp.put(i, p.x, p.y, p.z, p.s * (smoke ? 1.4 + u * 2.2 : 1.9 * (1 - u * 0.7)), p.c, smoke ? 0.4 * (1 - u) : -(1 - u), smoke ? 1 : 2.2); }); /* Quầng sáng của hộp quà, bông lúa, khiên */ let n = this.list.length; for (const h of this.halo) if (n < MAXP + GLOWS) this.sp.put(n++, h[0], h[1], h[2], h[3], h[4], -h[5]); this.halo.length = 0; this.sp.done(n); }
 }
 /** Hai góc bay giới thiệu mỗi đường: [vị trí theo vòng, cao, quay phải] */
+const CONFETTI = ['#ff5a4d', '#ffd84a', '#5fd0ff', '#8be36a', '#ff7ac0'];
 const FLY: Record<string, [number, number, number][]> = { saigon: [[0.2, 7, 0.1], [0.78, 5, -0.15]], benthanh: [[0.075, 4.5, 0], [0.5, 4.5, 0.25]], hoian: [[0.03, 6, -0.3], [0.68, 5, 0.1]], mientay: [[0.88, 7, 0.15], [0.44, 6, 0.2]], taybac: [[0.08, 9, 0.6], [0.44, 7, 0.4]] };
 export const FLY_T = 4.8;
 export const TIER = ['#ffffff', '#6fd3ff', '#ffb02e', '#ff5fd0'];
-class Cam { cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1600); h = 0; y = 0; fov = 0; shake = 0; roll = 0; fin = 0; mist = 0; dark = 0; init = false; }
+/** Máy quay của một người chơi. Cú hích là lò xo nên luôn tự về giữa, không cộng dồn */
+class Cam { cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1600); h = 0; y = 0; fov = 0; shake = 0; kx = new Spring(120, 15); kz = new Spring(120, 15); dip = new Spring(150, 15); zoom = new Spring(90, 14); far = 0; lead = 0; roll = 0; fin = 0; mist = 0; dark = 0; init = false; }
 /** Đồng bộ hình ảnh với trạng thái cuộc đua */
 export class View {
   race: Race; world: World; rn: THREE.WebGLRenderer; shades: KartShadows; karts: KartView[] = []; fx = new Particles(); cams = new Map<number, Cam>(); t = 0; spin: number[] = [];
-  boxes: THREE.InstancedMesh; pools: Record<'coco' | 'mud' | 'duck' | 'rice', THREE.InstancedMesh>; rings: { m: THREE.Mesh; t: number }[] = []; d = new THREE.Object3D(); bits = new Bits(); soft: Body[] = []; cast: Actor[] = []; pops: Pop[] = []; shown: Record<ItemId, THREE.InstancedMesh>; stars: THREE.InstancedMesh; fresh = new WeakMap<object, number>();
+  boxes: THREE.InstancedMesh; pools: Record<'coco' | 'mud' | 'duck' | 'rice', THREE.InstancedMesh>; rings: { m: THREE.Mesh; t: number }[] = []; d = new THREE.Object3D(); bits = new Bits(); soft: Body[] = []; cast: Actor[] = []; pops: Pop[] = []; shown: Record<ItemId, THREE.InstancedMesh>; stars: THREE.InstancedMesh; fresh = new WeakMap<object, number>(); feel: Feel; cues: Cue[] = []; shells: { t: number; k: number; i: number }[] = [];
   constructor(race: Race, rn: THREE.WebGLRenderer) {
-    this.race = race; this.rn = rn; this.world = new World(race, rn); const s = this.world.scene; s.add(this.fx.mesh, this.bits.mesh);
+    this.race = race; this.rn = rn; this.feel = new Feel(race); this.world = new World(race, rn); const s = this.world.scene; s.add(this.fx.mesh, this.bits.mesh);
     for (const k of race.karts) { const v = makeKart(k.e.char, k.e.kart); s.add(v.root, v.shadow); this.karts.push(v); this.spin.push(0); this.soft.push({ squash: new Spring(340, 15, 1), pitch: new Spring(110, 13), v: 0, rank: k.rank, shield: 0 }); this.cast.push(new Actor(v, k.id)); }
     this.shades = new KartShadows(this.karts.map((v) => v.root), this.world.sun);
     const im = (g: THREE.BufferGeometry, n: number, m: THREE.Material = matte) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; s.add(o); return o; };
@@ -52,19 +61,32 @@ export class View {
     if (e.t === 'item' && e.id) { pop(e.id, 1.05); who?.act('pump'); f.burst({ x: e.x, y: e.y + 2, z: e.z }, 8, 3, 3, ['#ffe27a', '#ffffff'], 0.16, 0.5, 2); }
     else if (e.t === 'use' && e.id) { if (e.id === 'dua') who?.act('throw'); else if (e.id === 'bun' || e.id === 'vit') who?.act('drop'); else who?.act('pump'); if (e.id === 'trong') pop('trong', 0.9, 1.45); }
     else if (e.t === 'lap') who?.act('pump');
-    if (e.t === 'hit') { f.burst(e, 26, 7, 8, ['#ffd84a', '#ffffff', '#ff7a5c'], 0.35, 0.8); const q = this.soft[e.k]; if (q) q.squash.v = -4; if (c) c.shake = 1; }
-    else if (e.t === 'wall') { f.burst(e, 8, 5, 4, ['#fff2b0', '#ffb84a'], 0.18, 0.4); if (c) c.shake = Math.max(c.shake, 0.5 * e.v); }
-    else if (e.t === 'bump') f.burst(e, 5, 4, 4, ['#ffffff', '#ffe27a'], 0.2, 0.35);
+    if (e.t === 'hit') { f.burst(e, 20, 8, 8, ['#ffc23a', '#ff9a5c', '#ff7a5c'], 0.26, 0.7); const q = this.soft[e.k]; if (q) q.squash.v = -4; if (c) { c.shake = 1; c.zoom.v = -70; } f.ring(e, 10, 10, ['#ffb84a', '#ff7a5c'], 0.16, 0.35, 0); }
+    else if (e.t === 'wall') { /* tia lửa bắn từ phía chạm tường, máy quay bị hích theo hướng xe bật ra */ const k = this.race.karts[e.k], l = Math.hypot(k.kx, k.kz) || 1, nx = k.kx / l, nz = k.kz / l; f.burst({ x: e.x - nx * 1.1, y: e.y - 0.2, z: e.z - nz * 1.1 }, 8 + Math.round(e.v * 10), 5, 4, ['#fff2b0', '#ffb84a', '#ffffff'], 0.17, 0.4); this.soft[e.k].squash.v -= 2.5 * e.v; if (c) { c.shake = Math.max(c.shake, 0.55 * e.v); c.kx.v += nx * 5 * e.v; c.kz.v += nz * 5 * e.v; } }
+    else if (e.t === 'bump') { const k = this.race.karts[e.k], v = clamp(e.v / 16, 0.2, 1), l = Math.hypot(k.kx, k.kz) || 1; f.burst(e, 5 + Math.round(v * 6), 4, 4, ['#ffffff', '#ffe27a'], 0.2, 0.35); this.soft[e.k].squash.v -= 3 * v; if (c) { c.shake = Math.max(c.shake, 0.3 * v); c.kx.v += (k.kx / l) * 3 * v; c.kz.v += (k.kz / l) * 3 * v; } }
+    else if (e.t === 'tier') { const col = TIER[e.v]; f.ring({ x: e.x, y: e.y, z: e.z }, 10 + e.v * 4, 5, [col, '#ffffff'], 0.2, 0.35, 0, 1.6); if (c) c.zoom.v -= 10 * e.v; }
+    else if (e.t === 'boost') { const k = this.race.karts[e.k], b = { x: e.x - Math.sin(k.h) * 2, y: e.y, z: e.z - Math.cos(k.h) * 2 }; f.ring(b, 12, 6, ['#ffd84a', '#ff8a3a', '#ffffff'], 0.26, 0.38, 0, 1.2); this.soft[e.k].squash.v -= 2; if (c) c.zoom.v += 55 * clamp(e.v, 0.5, 1.3); }
     else if (e.t === 'block') f.burst(e, 18, 8, 6, ['#f3e2ae', '#d9b566'], 0.35, 0.7), this.bits.burst({ x: e.x, y: e.y + 1.5, z: e.z }, 12, ['#f3e2ae', '#d9b566', '#c9a052'], 6);
-    else if (e.t === 'land') { const v = this.karts[e.k]; if (v) this.soft[e.k].squash.v = -5; f.burst(e, 10, 5, 2, ['#d8c4a0', '#f0e2c4'], 0.4, 0.5, 2); if (c) c.shake = Math.max(c.shake, 0.25); }
-    else if (e.t === 'slot') { const k = this.race.karts[e.k], w = k ? k.v * 0.7 : 0, h = k?.h ?? 0; this.bits.burst(e, 16, ['#f2553a', '#ff7650', '#ffd65a', '#fff3d0'], 5, Math.sin(h) * w, Math.cos(h) * w); f.burst(e, 14, 6, 6, ['#ffe27a', '#ff7a5c', '#7ad8ff'], 0.25, 0.6); }
-    else if (e.t === 'rice') f.burst(e, 14, 6, 6, ['#ffe27a', '#ff7a5c', '#7ad8ff'], 0.25, 0.6);
-    else if (e.t === 'finish') f.burst(e, 70, 9, 13, ['#ff5a4d', '#ffd84a', '#5fd0ff', '#8be36a', '#ff7ac0'], 0.3, 1.8, 8);
+        else if (e.t === 'slot') { const k = this.race.karts[e.k], w = k ? k.v * 0.7 : 0, h = k?.h ?? 0; this.bits.burst(e, 16, ['#f2553a', '#ff7650', '#ffd65a', '#fff3d0'], 5, Math.sin(h) * w, Math.cos(h) * w); f.gather(e, this.karts[e.k].root.position, 16, ['#ffe27a', '#ffffff', '#ff9a6a'], 0.22); this.soft[e.k].squash.v += 2.4; if (c) c.zoom.v -= 14; }
+    else if (e.t === 'rice') { f.gather(e, this.karts[e.k].root.position, 16, ['#ffe27a', '#fff3c0', '#ffc22e'], 0.24); f.ring(e, 10, 5, ['#ffe27a'], 0.18, 0.35, 0, 2); this.soft[e.k].squash.v += 3; who?.act('pump'); }
+    else if (e.t === 'finish') f.burst(e, 70, 9, 13, CONFETTI, 0.3, 1.8, 8), this.party(e, c);
     else if (e.t === 'boom') { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 8, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffcf5a', transparent: true })); m.position.set(e.x, e.y + 0.8, e.z); this.world.scene.add(m); this.rings.push({ m, t: 0 }); }
+  }
+  /** Về đích: giấy màu bắn hai bên cổng, ba loạt pháo hoa phía trước mặt, máy quay hơi áp vào */
+  party(e: Ev, c?: Cam) { if (!c) return; const k = this.race.karts[e.k], fx = Math.sin(k.h), fz = Math.cos(k.h); for (const s of [-1, 1]) this.bits.burst({ x: e.x + fx * 6 + fz * 5 * s, y: e.y, z: e.z + fz * 6 - fx * 5 * s }, 18, CONFETTI, 4, fx * 9 - fz * 3 * s, fz * 9 + fx * 3 * s); if (e.v <= 3) for (let i = 0; i < 3; i++) this.shells.push({ t: 0.7 + i * 0.6, k: e.k, i }); c.zoom.v -= 60; }
+  /** Bật nhảy và chạm đất: nhún xe, bụi toả vòng, máy quay lún theo */
+  cue(q: Cue) {
+    const f = this.fx, c = this.cams.get(q.k), u = this.soft[q.k], dust = ['#e2d2b0', '#f5ead0', '#cdb98c'];
+    if (q.t === 'hop') { u.squash.v += 2.2; f.ring(q, 7, 3, dust, 0.34, 0.34); }
+    else if (q.t === 'jump') { u.squash.v += 4.5; f.ring(q, 16, 6, dust, 0.5, 0.5); this.cast[q.k].act('pump'); if (c) c.zoom.v += 24; }
+    else if (q.t === 'touch') { u.squash.v -= 3; f.ring(q, 9, 3.6, dust, 0.36, 0.36); if (c) c.dip.v -= 0.9; }
+    else if (q.t === 'land') { u.squash.v -= 4 + q.v * 3; f.ring(q, 26, 8, dust, 0.6, 0.6); if (c) { c.dip.v -= 2 + q.v * 3.5; c.shake = Math.max(c.shake, 0.3 * q.v); } }
+    else if (q.t === 'up' && c) f.ring(q, 12, 4, ['#8be36a', '#e6ffd0'], 0.2, 0.5, -3, 2.4);
   }
   pose(k: Kart, a: number) { const h = k.ph + wrapAngle(k.h - k.ph) * a; return { x: lerp(k.px, k.x, a), y: lerp(k.py, k.y, a), z: lerp(k.pz, k.z, a), h }; }
   update(dt: number, a: number) {
-    this.t += dt; const r = this.race, T = this.t; this.world.tick(T);
+    this.t += dt; const r = this.race, T = this.t; this.world.tick(T); for (const q of this.feel.step(r, dt)) { this.cue(q); if (this.cues.length < 40) this.cues.push(q); }
+    this.shells = this.shells.filter((s) => { if ((s.t -= dt) > 0) return true; const o = this.karts[s.k].root.position, q = this.cams.get(s.k)!.cam.position, dx = o.x - q.x, dz = o.z - q.z, l = Math.hypot(dx, dz) || 1, d = [-6, 6, 0][s.i]; /* nổ phía sau xe theo hướng máy quay đang nhìn, để luôn thấy được */ this.fx.shell(o.x + (dx / l) * 9 - (dz / l) * d, o.y + 6.5 + (s.i === 2 ? 1.5 : 0), o.z + (dz / l) * 9 + (dx / l) * d, [CONFETTI[Math.floor(Math.random() * 5)], '#fff6d8']); return false; });
     r.karts.forEach((k, i) => {
       const v = this.karts[i], p = this.pose(k, a), s = damp(10, dt); v.root.position.set(p.x, p.y, p.z);
       const spin = k.stun > 0 ? (k.stun * 9) % 6.283 : 0; v.root.rotation.y = p.h + spin - k.drifting * 0.42 * (k.drifting ? 1 : 0); 
@@ -79,6 +101,7 @@ export class View {
       const fx = Math.sin(p.h), fz = Math.cos(p.h);
       if (k.drifting && !k.air && Math.random() < dt * 90) for (const q of [-1, 1]) this.fx.add(p.x - fx * 1 - fz * (v.bike ? 0.25 : 0.9) * q, p.y + 0.2, p.z - fz * 1 + fx * (v.bike ? 0.25 : 0.9) * q, 2.4, 3, TIER[k.tier], 0.17 + k.tier * 0.05, 0.35);
       if (k.boost > 0) for (let n = 0; n < Math.ceil(dt * 90); n++) for (const q of [-1, 1]) this.fx.add(p.x - fx * 1.9 + fz * 0.36 * q, p.y + 0.6, p.z - fz * 1.9 - fx * 0.36 * q, 1.2, 0.6, Math.random() < 0.5 ? '#ffd84a' : '#ff6a2a', 0.34, 0.26, 0);
+      if (k.mud > 0 && k.v > 6 && Math.random() < dt * 34) this.fx.add(p.x - fx * 1.3, p.y + 0.2, p.z - fz * 1.3, 2.6, 4, '#7a5632', 0.24, 0.5, 4.5);
       if (r.track && Math.abs(k.loc.d) > r.track.half + 0.3 && k.v > 8 && Math.random() < dt * 40) this.fx.add(p.x - fx, p.y + 0.2, p.z - fz, 2, 2.4, '#cdb98c', 0.4, 0.5, 2);
     });
     const D = this.d, put = (m: THREE.InstancedMesh, i: number, x: number, y: number, z: number, ry = 0, s = 1, rx = 0) => { D.position.set(x, y, z); D.rotation.set(rx, ry, 0, 'YXZ'); D.scale.setScalar(s); D.updateMatrix(); m.setMatrixAt(i, D.matrix); };
@@ -113,12 +136,15 @@ export class View {
   }
   /** Nghiêng máy quay khi vào cua, tắt được nếu người chơi bị chóng mặt */
   tilt = true; /** Ít chuyển động: không rung, không giãn góc nhìn khi tăng tốc */ calm = false;
+  /** Màn chính: máy quay lượn chậm quanh xe qua bốn góc, mỗi góc giữ vài giây */ tour = false; tourW = 0;
   camera(id: number, aspect: number, dt: number, a: number) {
     let c = this.cams.get(id); if (!c) this.cams.set(id, (c = new Cam())); const k = this.race.karts[id], p = this.pose(k, a), look = k.inp.look && k.e.human && !k.auto && !k.finished ? Math.PI : 0;
     const W = this.world, li = k.loc.i % W.mist.length; c.mist += (W.mist[li] - c.mist) * damp(1.6, dt); c.dark += (W.dark[li] - c.dark) * damp(3, dt); const want = p.h - k.drifting * 0.16; if (!c.init) { c.h = want; c.y = p.y; c.init = true; } c.h = wrapAngle(c.h + wrapAngle(want - c.h) * damp(7, dt)); c.y += (p.y - c.y) * damp(9, dt);
-    let h = c.h + look, dist = 7.6, hi = 3.7; c.fin = k.finished ? c.fin + dt : 0; if (c.fin > 0) { /* vòng ra trước mặt để thấy nét mặt lúc về đích */ const u = clamp((c.fin - 0.35) / 1.5, 0, 1), e = u * u * (3 - 2 * u); h += e * (Math.PI - 0.45) + Math.sin(c.fin * 0.5) * 0.35 * e; dist -= e * 0.8; hi -= e * 1.7; } if (this.race.time < -1) { const u = clamp((-1 - this.race.time) / 3, 0, 1), e = u * u * (3 - 2 * u); h += e * 2.4; dist += e * 6; hi += e * 3; }
-    const base = aspect > 2.4 ? 44 : aspect < 1.1 ? 70 : 58; c.fov += ((this.calm ? 0 : (k.boost > 0 ? 11 : 0) + clamp(k.v / k.max, 0, 1) * 4) - c.fov) * damp(5, dt); c.shake *= 1 - damp(6, dt); const q = c.cam, j = this.calm ? 0 : c.shake * 0.35;
-    q.position.set(p.x - Math.sin(h) * dist + (Math.random() - 0.5) * j, c.y + hi + (Math.random() - 0.5) * j, p.z - Math.cos(h) * dist); const near = c.fin > 0 ? 5 * (1 - clamp((c.fin - 0.35) / 1.5, 0, 1)) : 5; q.lookAt(p.x + Math.sin(h) * near, c.y + 1.5, p.z + Math.cos(h) * near); c.roll += ((this.tilt && !k.finished ? k.steer * 0.022 + k.drifting * 0.04 : 0) * clamp(k.v / 20, 0, 1) - c.roll) * damp(4, dt); q.rotateZ(c.roll); q.fov = base + c.fov; q.aspect = aspect; q.updateProjectionMatrix(); return q;
+    let h = c.h + look, dist = 7.6, hi = 3.7; c.fin = k.finished ? c.fin + dt : 0; if (c.fin > 0) { /* vòng ra trước mặt để thấy nét mặt lúc về đích */ const u = clamp((c.fin - 0.35) / 1.5, 0, 1), e = u * u * (3 - 2 * u); h += e * (Math.PI - 0.45) + Math.sin(c.fin * 0.5) * 0.35 * e; dist -= e * 0.8; hi -= e * 1.7; } this.tourW += ((this.tour && !this.calm ? 1 : 0) - this.tourW) * damp(1.2, dt); if (this.tourW > 0.001) { const A = [0, 0.75, 2.5, -0.6], B = [0, 0.6, -0.6, 1.6], H = [0, -1.5, -1.3, 1.6], n = this.t / 8, a0 = Math.floor(n) % 4, a1 = (a0 + 1) % 4, u = clamp(((n % 1) - 0.62) / 0.38, 0, 1), e = u * u * (3 - 2 * u), w = this.tourW; h += lerp(A[a0], A[a1], e) * w; dist += lerp(B[a0], B[a1], e) * w; hi += lerp(H[a0], H[a1], e) * w; }
+    if (this.race.time < -1) { const u = clamp((-1 - this.race.time) / 3, 0, 1), e = u * u * (3 - 2 * u); h += e * 2.4; dist += e * 6; hi += e * 3; }
+    const base = aspect > 2.4 ? 44 : aspect < 1.1 ? 70 : 58; c.fov += ((this.calm ? 0 : (k.boost > 0 ? 11 : 0) + clamp(k.v / k.max, 0, 1) * 4) - c.fov) * damp(5, dt); c.shake *= 1 - damp(5, dt); const q = c.cam, on = this.calm ? 0 : 1, T = this.t + id * 7, j = on * c.shake * c.shake * 0.3, kx = on * clamp(c.kx.to(0, dt), -0.7, 0.7), kz = on * clamp(c.kz.to(0, dt), -0.7, 0.7), dip = on * clamp(c.dip.to(0, dt), -0.55, 0.3), zoom = on * clamp(c.zoom.to(0, dt), -5, 5);
+    /* tăng tốc: máy quay tụt lại một chút rồi bám kịp; vào cua: nhìn trước vào trong cua */ c.far += (on * (k.boost > 0 && !k.finished ? 0.75 : 0) - c.far) * damp(3.5, dt); c.lead += (on * (k.finished ? 0 : k.steer * 0.1 + k.drifting * 0.05) - c.lead) * damp(3, dt); dist += c.far; const lh = h - c.lead * (look ? 0 : 1);
+    q.position.set(p.x - Math.sin(h) * dist + kx + Math.sin(T * 41) * j, c.y + hi + dip + Math.sin(T * 53 + 1.7) * j, p.z - Math.cos(h) * dist + kz + Math.sin(T * 47 + 4.1) * j); const near = c.fin > 0 ? 5 * (1 - clamp((c.fin - 0.35) / 1.5, 0, 1)) : 5; q.lookAt(p.x + Math.sin(lh) * near + kx * 0.4, c.y + 1.5 + dip * 0.35, p.z + Math.cos(lh) * near + kz * 0.4); c.roll += ((this.tilt && !k.finished ? k.steer * 0.022 + k.drifting * 0.04 : 0) * clamp(k.v / 20, 0, 1) - c.roll) * damp(4, dt); q.rotateZ(c.roll); q.fov = base + c.fov + zoom; q.aspect = aspect; q.updateProjectionMatrix(); return q;
   }
   dispose() { this.world.dispose(); this.shades.dispose(); for (const m of [this.boxes, ...Object.values(this.pools), ...Object.values(this.shown), this.stars, this.fx.mesh, this.bits.mesh]) { m.geometry.dispose(); m.dispose(); } }
 }

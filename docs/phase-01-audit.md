@@ -207,3 +207,13 @@ Thời gian vẽ một khung hình, 4 người, 1920×1080, M1 Pro, đo bằng `
 - **Cài đặt:** âm lượng nhạc và hiệu ứng, 4 mức hình, toàn màn hình, nghiêng khung hình, đổi phím, tự giữ ga, cỡ chữ, ít chuyển động, tương phản cao.
 - **Chơi trên điện thoại, máy tính bảng:** có cần lái và nút chạm ngay trên màn hình.
 - **Số đo 4 người:** Sài Gòn 5,6, Bến Thành 7,4, Hội An 5,6, Miền Tây 8,0, Tây Bắc 6,3 ms.
+
+## 11. Đã làm: Phase 05, cảm giác chơi (25/12/2026)
+
+- **Nguyên tắc:** `game/src/sim/` không đổi. `render/feel.ts` chỉ đọc trận đấu, so mỗi xe với khung hình trước rồi phát tín hiệu (nhún, bay, chạm, tiếp đất, lên hạng, tụt hạng, trượt, xuất phát). Hình, tiếng và HUD cùng nghe một tín hiệu nên luôn khớp nhau.
+- **Camera:** lò xo cho cú đẩy, nhún và phóng gần; rung bằng sóng mượt, va nhẹ thì rung rất ít. Màn chính có 4 góc máy lần lượt. Bật "ít chuyển động" thì tắt hết các cú đẩy camera.
+- **Hạt:** tối đa 820 hạt dùng chung; lúc về đích có 239–335 hạt. Vòng sáng, hạt bay về xe khi nhận đồ, bụi tiếp đất, tia lửa khi chạm tường, bùn, pháo giấy và pháo hoa khi thắng.
+- **Giao diện:** thông báo ngắn xếp hàng, không đè lên chữ lớn; điểm đếm tăng dần, sao hiện từng cái, màn tải có mẹo và thú nhún nhảy.
+- **Âm thanh:** tiếng lốp rít khi drift, va, tiếp đất, nhận đồ, thắng, thua, kỷ lục, nút bấm. Tất cả theo hai thanh âm lượng và nút tắt tiếng.
+- **Số đo 4 người, chạy xen kẽ với bản Phase 04 trên cùng máy (6 lượt):** Miền Tây 8,6 so với 8,2 ms; Tây Bắc 6,3 so với 6,1 ms. Máy đang chạy nhiều việc khác thì số đo có thể gần gấp đôi, nên luôn đo xen kẽ hai bản khi so sánh.
+- **Chưa thử:** iPhone thật, máy M1 thường, chưa nghe thử âm thanh thật.
