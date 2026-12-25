@@ -14,7 +14,7 @@ export class Mesher {
   /** Độ dài lông cho các khối cầu lớn; 0 = da trơn */
   fur = 0;
   add(g: THREE.BufferGeometry, color: string | number, o: Put = {}, top?: string | number) {
-    const src = g, S = typeof o.s === 'number' ? o.s : o.s ? Math.max(...o.s) : 1; if (g === BALL && S < 0.12) g = S < 0.05 ? BALL_S : BALL_M; // chấm nhỏ không cần nhiều mặt
+    const src = g, S = typeof o.s === 'number' ? o.s : o.s ? Math.max(...o.s) : 1; if (g === BALL) { if (this.ao || this.fur || this.kind === 'gloss') { if (S < 0.12) g = S < 0.05 ? BALL_S : BALL_M; } else if (S < 0.6) g = S < 0.05 ? BALL_T : S < 0.16 ? BALL_S : BALL_M; } // chấm nhỏ và đồ ngoài cảnh không cần nhiều mặt
     const q = g.clone(); if (!q.index) q.setIndex(Array.from({ length: q.attributes.position.count }, (_, i) => i));
     for (const n of Object.keys(q.attributes)) if (n !== 'position' && n !== 'normal') q.deleteAttribute(n);
     const c = new THREE.Color(color), c2 = new THREE.Color(top ?? color), P = q.attributes.position, a = new Float32Array(P.count * 3);
@@ -32,11 +32,11 @@ export class Mesher {
   ball(c: string | number, p: V3, s: V3 | number, r?: V3, top?: string) { return this.add(BALL, c, { p, s, r }, top); }
   /** Hai bên trái phải đối xứng */
   pair(c: string | number, p: V3, s: V3 | number, r: V3 = [0, 0, 0], g: THREE.BufferGeometry = BALL) { this.add(g, c, { p, s, r }); return this.add(g, c, { p: [-p[0], p[1], p[2]], s, r: [r[0], -r[1], -r[2]] }); }
-  box(c: string | number, p: V3, s: V3, r?: V3, top?: string) { return this.add(BOX, c, { p, s, r }, top); }
-  rbox(c: string | number, p: V3, s: V3, rad = 0.12, r?: V3) { return this.add(new RoundedBoxGeometry(s[0], s[1], s[2], 3, rad), c, { p, r, half: [s[0] / 2, s[1] / 2, s[2] / 2] }); }
+  box(c: string | number, p: V3, s: V3, r?: V3, top?: string) { return this.add(Math.min(...s) >= 0.45 && Math.max(...s) < 60 ? bevel(s) : BOX, c, { p, s, r }, top); }
+  rbox(c: string | number, p: V3, s: V3, rad = 0.12, r?: V3) { return this.add(new RoundedBoxGeometry(s[0], s[1], s[2], rad < 0.045 ? 1 : rad < 0.1 || !this.ao ? 2 : 3, rad), c, { p, r, half: [s[0] / 2, s[1] / 2, s[2] / 2] }); }
   cyl(c: string | number, p: V3, r1: number, r2: number, h: number, r?: V3, n = 12, top?: string) { return this.add(new THREE.CylinderGeometry(r1, r2, h, n), c, { p, r }, top); }
   cone(c: string | number, p: V3, rad: number, h: number, r?: V3, n = 12, top?: string) { return this.add(new THREE.ConeGeometry(rad, h, n), c, { p, r }, top); }
-  torus(c: string | number, p: V3, R: number, t: number, r?: V3, arc = Math.PI * 2) { return this.add(new THREE.TorusGeometry(R, t, 8, 20, arc), c, { p, r }); }
+  torus(c: string | number, p: V3, R: number, t: number, r?: V3, arc = Math.PI * 2) { return this.add(new THREE.TorusGeometry(R, t, this.ao || R > 1 ? 8 : t < 0.03 ? 4 : 6, this.ao || R > 1 ? 20 : 13, arc), c, { p, r }); }
   /** Gờ mái nhà hai dốc: rộng w (x), sâu d (z), cao h */
   gable(c: string, p: V3, w: number, d: number, h: number, top: string) { const sh = new THREE.Shape(); sh.moveTo(-d / 2, 0); sh.quadraticCurveTo(-d * 0.18, h * 0.45, 0, h); sh.quadraticCurveTo(d * 0.18, h * 0.45, d / 2, 0); sh.lineTo(d / 2 - 0.1, -0.22); sh.lineTo(-d / 2 + 0.1, -0.22); const was = this.kind; this.kind ??= kindOf(c) === 'straw' ? 'straw' : 'tile'; this.add(new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -w / 2).rotateY(Math.PI / 2), c, { p }, top); this.kind = was; return this; }
   /** Tàu lá cong rủ, mép xẻ */
@@ -53,8 +53,16 @@ export class Mesher {
   build() { if (this.ao) this.shade(); const g = mergeGeometries(this.parts)!; this.parts = []; this.occ = []; g.computeBoundingSphere(); return g; }
 }
 export const BALL = new THREE.SphereGeometry(1, 22, 16);
-const BALL_M = new THREE.SphereGeometry(1, 12, 9), BALL_S = new THREE.SphereGeometry(1, 8, 6);
+const BALL_M = new THREE.SphereGeometry(1, 12, 9), BALL_S = new THREE.SphereGeometry(1, 8, 6), BALL_T = new THREE.SphereGeometry(1, 6, 4);
 export const BOX = new THREE.BoxGeometry(1, 1, 1);
+/** Khối hộp vát cạnh, vẫn 24 đỉnh như hộp thường. Pháp tuyến lấy theo mặt lớn nên cạnh bắt sáng mềm. Trả về khối đơn vị, lượng vát đã trừ hao tỉ lệ */
+const BEVEL = (() => {
+  const P: number[] = [], N: number[] = [], id = new Map<string, number>(); for (let a = 0; a < 3; a++) for (const s of [1, -1]) for (const u of [1, -1]) for (const v of [1, -1]) { const c = [0, 0, 0], n = [0, 0, 0]; c[a] = n[a] = s; c[(a + 1) % 3] = u; c[(a + 2) % 3] = v; id.set(`${a}|${c}`, P.length / 3); P.push(...c); N.push(...n); }
+  const I: number[] = [], tri = (a: number, b: number, c: number) => { const q = (i: number) => new THREE.Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).addScaledVector(new THREE.Vector3(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]), 0.3), A = q(a), f = q(b).sub(A).cross(q(c).sub(A)); if (f.dot(A) + f.dot(q(b)) + f.dot(q(c)) < 0) I.push(a, c, b); else I.push(a, b, c); }, at = (a: number, c: number[]) => id.get(`${a}|${c}`)!, S = [1, -1];
+  for (let a = 0; a < 3; a++) { const b = (a + 1) % 3, d = (a + 2) % 3, mk = (x: number, y: number, z: number) => { const c = [0, 0, 0]; c[a] = x; c[b] = y; c[d] = z; return c; }; for (const s of S) { tri(at(a, mk(s, 1, 1)), at(a, mk(s, 1, -1)), at(a, mk(s, -1, -1))); tri(at(a, mk(s, 1, 1)), at(a, mk(s, -1, -1)), at(a, mk(s, -1, 1))); for (const u of S) { const p = mk(s, u, 1), q = mk(s, u, -1); tri(at(a, p), at(b, p), at(a, q)); tri(at(b, p), at(b, q), at(a, q)); } } }
+  for (const x of S) for (const y of S) for (const z of S) tri(at(0, [x, y, z]), at(1, [x, y, z]), at(2, [x, y, z])); return { P, N, I };
+})();
+function bevel(s: V3) { const c = Math.min(0.14, Math.min(...s) * 0.1), P = BEVEL.P.map((v, i) => v * (BEVEL.N[i] ? 0.5 : 0.5 - c / s[i % 3])), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(BEVEL.N, 3)); g.setIndex(BEVEL.I); return g; }
 export const matte = rich(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 }));
 /** Sơn xe bóng, phản chiếu bầu trời */
 export const paint = rich(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, clearcoat: 0.8, clearcoatRoughness: 0.1, envMapIntensity: 0.9 }), { rim: 0.25, car: true });

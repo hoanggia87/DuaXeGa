@@ -1,3 +1,4 @@
+import '../font.css';
 import { CHARACTERS } from '../sim/characters.ts';
 import { KARTS, STATS, kartById, mix } from '../sim/karts.ts';
 import { charById } from '../sim/characters.ts';

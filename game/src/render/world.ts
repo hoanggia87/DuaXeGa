@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { Mesher, matte, glow } from './mesher.ts';
-import { Leaves, Sprites, leafMat, grassMat, grassGeo, waterNormal, speckle, wind } from './soft.ts';
+import { Leaves, Sprites, leafMat, grassMat, grassGeo, waterNormal, speckle, wind, motes, NEUTRAL, type Grade, type MoteKind } from './soft.ts';
 import { ARENA, type Race } from '../sim/race.ts';
 import { Rng, clamp } from '../sim/math.ts';
 import type { Track, Theme } from '../sim/track.ts';
-import { hAt, nearest, RIVER } from './terrain.ts';
+import { FD, FW, field, hAt, nearest, RIVER } from './terrain.ts';
 import { PLACES } from './places.ts';
 import { shared } from './materials.ts';
+import { grove } from './nature.ts';
 
 interface Look { top: string; mid: string; fog: string; sun: string; sunI: number; sky: string; gnd: string; hemi: number; dir: [number, number, number]; near: number; far: number; ground: string; ground2: string; shoulder: string; road: string; curb: [string, string]; exposure: number }
 const LOOKS: Record<Theme | 'arena', Look> = {
@@ -16,6 +17,14 @@ const LOOKS: Record<Theme | 'arena', Look> = {
   mientay: { top: '#2f8fe4', mid: '#fff0c4', fog: '#f8ecc6', sun: '#ffe9b0', sunI: 3.2, sky: '#d8eeff', gnd: '#c0a040', hemi: 1.45, dir: [100, 105, 60], near: 120, far: 500, ground: '#f0c040', ground2: '#ffd95e', shoulder: '#8fae48', road: '#b98a5c', curb: ['#e9d3a0', '#a77a4a'], exposure: 1 },
   taybac: { top: '#4a90d8', mid: '#fbeee4', fog: '#e6edf2', sun: '#fff0d8', sunI: 3, sky: '#e2efff', gnd: '#6f8f58', hemi: 1.4, dir: [90, 130, -80], near: 110, far: 440, ground: '#5f9a48', ground2: '#93b850', shoulder: '#8b9a62', road: '#676d75', curb: ['#f5f5f0', '#e08a2e'], exposure: 1 },
   arena: { top: '#3a8fd8', mid: '#ffeeca', fog: '#f7e7c2', sun: '#fff0cc', sunI: 3, sky: '#dff0ff', gnd: '#a89050', hemi: 1.45, dir: [70, 130, 40], near: 120, far: 420, ground: '#d8b45c', ground2: '#e4c878', shoulder: '#d8b45c', road: '#d8b45c', curb: ['#fff', '#d44'], exposure: 1 },
+};
+export const GRADES: Record<Theme | 'arena', Grade> = {
+  saigon: { gain: [1.03, 1, 0.98], shade: [-0.02, 0.01, 0.07], sat: 1.03 }, benthanh: { gain: [1.03, 0.99, 0.93], shade: [0.03, 0, 0.05], sat: 1.02 }, hoian: { gain: [1, 0.98, 1.02], shade: [0, 0, 0.12], sat: 0.93 },
+  mientay: { gain: [1.03, 1, 0.92], shade: [0, 0.02, 0.05], sat: 1.03 }, taybac: { gain: [0.99, 1.01, 1.04], shade: [-0.02, 0.02, 0.08], sat: 1.02 }, arena: NEUTRAL,
+};
+const MOTES: Record<Theme | 'arena', MoteKind> = {
+  saigon: { a: '#ffe27a', b: '#c8dc7a', n: 260, size: 0.13, fall: 0.7, drift: 0.9, sway: 0.7, petal: true }, benthanh: { a: '#ffe9b8', b: '#ffd890', n: 420, size: 0.07, fall: 0.08, drift: 0.25, sway: 0.5, glow: 0.3 }, hoian: { a: '#ffd27a', b: '#ffa860', n: 340, size: 0.13, fall: -0.18, drift: 0.2, sway: 0.9, glow: 2.2 },
+  mientay: { a: '#ffe9a0', b: '#fff8e0', n: 420, size: 0.1, fall: 0.12, drift: 1.1, sway: 0.6, petal: true }, taybac: { a: '#ffb8d4', b: '#fff2f6', n: 520, size: 0.15, fall: 0.85, drift: 0.8, sway: 0.9, petal: true }, arena: { a: '#ffe08a', b: '#fff0c0', n: 360, size: 0.09, fall: 0.2, drift: 0.9, sway: 0.7, petal: true },
 };
 /** Tô ruộng bậc thang theo độ cao thật của từng điểm ảnh: mặt ruộng vàng/xanh, vách cỏ sẫm, mép bờ sáng */
 function paddies(m: THREE.MeshStandardMaterial) {
@@ -27,22 +36,40 @@ function paddies(m: THREE.MeshStandardMaterial) {
       c=mix(vColor.rgb,c,zone*step(-13.,wP.y)*smoothstep(58.,44.,wP.y)); diffuseColor.rgb*=c; }`); };
   m.customProgramCacheKey = () => 'paddies';
 }
+/** Sắc độ loang rộng theo tọa độ thế giới, phá cảm giác nền lát gạch lặp lại */
+function macro(m: THREE.MeshStandardMaterial, amt: number, key: string) {
+  const old = m.onBeforeCompile, k0 = key + (m.name || ''); m.onBeforeCompile = (s, r) => { old.call(m, s, r); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 wM;').replace('#include <project_vertex>', '#include <project_vertex>\nwM=(modelMatrix*vec4(transformed,1.)).xz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 wM;float mh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}float mn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}').replace('#include <roughnessmap_fragment>', `{float n=mn(wM*.045)*.55+mn(wM*.16+7.)*.3+mn(wM*.7)*.15;diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.72,.76,.86),vec3(1.2,1.16,1.06),n),${amt.toFixed(2)});}\n#include <roughnessmap_fragment>`); };
+  m.customProgramCacheKey = () => 'macro' + k0 + amt; return m;
+}
 const MIST = new THREE.Color('#dfe6ea'), CAVE = new THREE.Color('#5a4632');
 const canvas = (w: number, h: number, f: (g: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')!); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
 /** Mặt đường: ngang = từ mép trái sang mép phải (gồm cả lề), dọc = 8 mét */
 function roadTex(theme: Theme, l: Look, half: number, limit: number) {
-  const r = new Rng(9), W = 512, H = 256, e = ((limit - half) / (2 * limit)) * W;
-  return canvas(W, H, (g) => {
-    g.fillStyle = l.shoulder; g.fillRect(0, 0, W, H); g.fillStyle = l.road; g.fillRect(e, 0, W - 2 * e, H);
-    const speck = (x0: number, x1: number, n: number, a: number) => { for (let i = 0; i < n; i++) { g.fillStyle = r.next() < 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`; const s = r.range(2, 7); g.fillRect(r.range(x0, x1 - s), r.range(0, H - s), s, s * r.range(0.5, 1.4)); } };
-    speck(0, W, 900, 0.05);
-    const line = (x: number, w: number, k = 0.55) => { g.fillStyle = 'rgba(255,248,225,.92)'; g.fillRect(x - w / 2, 0, w, H * k); };
-    if (theme === 'saigon') { line(W * 0.37, 7); line(W * 0.63, 7); g.fillStyle = 'rgba(255,205,70,.95)'; g.fillRect(W / 2 - 7, 0, 5, H); g.fillRect(W / 2 + 2, 0, 5, H); }
-    if (theme === 'benthanh') for (let y = 0; y < H; y += 32) for (let x = 0; x < W; x += 32) { const q = (x + y) / 32 % 2; g.fillStyle = q ? 'rgba(255,240,205,.34)' : 'rgba(120,70,40,.2)'; g.fillRect(x + 1, y + 1, 30, 30); }
-    if (theme === 'hoian') for (let y = 0; y < H; y += 32) for (let x = -(y % 64) / 2; x < W; x += 34) { g.fillStyle = `rgba(${r.next() < 0.5 ? '235,205,165' : '50,32,26'},${r.range(0.05, 0.2)})`; g.beginPath(); g.roundRect(x + 2, y + 2, 30, 28, 7); g.fill(); }
-    if (theme === 'mientay') for (const x of [0.36, 0.64]) { g.fillStyle = 'rgba(110,72,38,.25)'; g.fillRect(W * x - 16, 0, 32, H); }
-    if (theme === 'taybac') line(W / 2, 8);
-    for (let i = 0; i < 4; i++) { g.fillStyle = l.curb[i % 2]; g.fillRect(e - 9, (i * H) / 4, 18, H / 4); g.fillRect(W - e - 9, (i * H) / 4, 18, H / 4); }
+  const r = new Rng(9), W = 512, H = 512, e = ((limit - half) / (2 * limit)) * W; // toạ độ vẽ; ảnh thật nét gấp đôi, dài 16 mét
+  return canvas(W * 2, H * 2, (g) => {
+    g.scale(2, 2); g.fillStyle = l.shoulder; g.fillRect(0, 0, W, H); const wrap = (y: number, f: (y: number) => void) => { f(y); f(y - H); f(y + H); };
+    // Lề: vỉa hè lát gạch, hoặc cỏ và sỏi ở vùng quê
+    for (const x0 of [0, W - e]) { g.save(); g.beginPath(); g.rect(x0, 0, e, H); g.clip();
+      if (theme === 'saigon' || theme === 'benthanh') for (let y = 0; y < H; y += 16) for (let x = 0; x < e + 16; x += 16) { const v = r.range(-1, 1); g.fillStyle = v > 0 ? `rgba(255,250,235,${v * 0.2})` : `rgba(70,60,60,${-v * 0.16})`; g.fillRect(x0 + x + 0.7, y + 0.7, 14.6, 14.6); if ((x / 16 + y / 16) % 6 === 0) { g.fillStyle = theme === 'saigon' ? 'rgba(200,90,60,.35)' : 'rgba(60,130,100,.35)'; g.fillRect(x0 + x + 0.7, y + 0.7, 14.6, 14.6); } }
+      else if (theme === 'hoian') for (let y = 0; y < H; y += 12) for (let x = -(y % 24) / 2; x < e; x += 24) { const v = r.range(-1, 1); g.fillStyle = v > 0 ? `rgba(255,220,170,${v * 0.24})` : `rgba(60,30,20,${-v * 0.24})`; g.fillRect(x0 + x + 0.6, y + 0.6, 22.8, 10.8); }
+      else { for (let i = 0; i < 90; i++) wrap(r.range(0, H), (y) => { g.fillStyle = `rgba(${r.next() < 0.5 ? '150,110,60' : '60,100,30'},.16)`; g.beginPath(); g.ellipse(x0 + r.range(0, e), y, r.range(6, 22), r.range(4, 14), 0, 0, 7); g.fill(); }); for (let i = 0; i < 1500; i++) { const x = x0 + r.range(0, e), y = r.range(0, H), q = r.range(4, 10), v = r.next(); g.strokeStyle = v < 0.4 ? 'rgba(66,106,34,.6)' : v < 0.75 ? 'rgba(190,214,100,.55)' : 'rgba(128,160,62,.6)'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + r.range(-2, 2), y - q * 0.6, x + r.range(-4, 4), y - q); g.stroke(); } for (let i = 0; i < 34; i++) { const x = x0 + r.range(0, e), y = r.range(4, H - 4); g.fillStyle = ['#fff6da', '#ffd84a', '#ff9ac0'][i % 3]; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(x + Math.cos(k * 1.257) * 1.8, y + Math.sin(k * 1.257) * 1.8, 1.4, 0, 7); g.fill(); } } } g.restore(); }
+    g.fillStyle = l.road; g.fillRect(e, 0, W - 2 * e, H); g.save(); g.beginPath(); g.rect(e, 0, W - 2 * e, H); g.clip();
+    for (let i = 0; i < 46; i++) { const a = r.next() < 0.5, x = r.range(e, W - e), w = r.range(18, 70), h = r.range(14, 60); wrap(r.range(0, H), (y) => { const q = g.createRadialGradient(x, y, 0, x, y, w); q.addColorStop(0, a ? 'rgba(255,248,230,.075)' : 'rgba(20,16,40,.085)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.save(); g.translate(0, y); g.scale(1, h / w); g.translate(0, -y); g.fillRect(x - w, y - w, w * 2, w * 2); g.restore(); }); }
+    for (let i = 0; i < 2600; i++) { g.fillStyle = r.next() < 0.5 ? `rgba(255,255,255,${r.range(0.02, 0.09)})` : `rgba(0,0,0,${r.range(0.02, 0.1)})`; const s = r.range(0.8, 3.4); g.fillRect(r.range(0, W), r.range(0, H - s), s, s * r.range(0.6, 1.3)); }
+    if (theme === 'saigon' || theme === 'taybac') { // vết vá, vết nứt, vệt lốp
+      for (const [x, y, w, h] of [[0.27, 60, 52, 84], [0.7, 330, 66, 58]]) { g.fillStyle = 'rgba(24,22,36,.17)'; g.beginPath(); g.roundRect(W * x, y, w, h, 5); g.fill(); g.strokeStyle = 'rgba(20,18,30,.3)'; g.lineWidth = 1.6; g.stroke(); }
+      for (let i = 0; i < 7; i++) { let x = r.range(e + 20, W - e - 20), y = r.range(30, H - 120); g.strokeStyle = 'rgba(18,16,28,.3)'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo((x += r.range(-10, 10)), (y += r.range(5, 16))); g.stroke(); }
+      for (const x of [0.29, 0.44, 0.57, 0.72]) { const q = g.createLinearGradient(W * x - 13, 0, W * x + 13, 0); q.addColorStop(0, 'rgba(12,10,24,0)'); q.addColorStop(0.5, 'rgba(12,10,24,.15)'); q.addColorStop(1, 'rgba(12,10,24,0)'); g.fillStyle = q; g.fillRect(W * x - 13, 0, 26, H); } }
+    const line = (x: number, w: number, k = 0.55) => { for (const y of [0, H / 2]) { g.fillStyle = 'rgba(255,248,225,.9)'; g.fillRect(x - w / 2, y, w, (H / 2) * k); g.fillStyle = 'rgba(90,90,100,.22)'; for (let i = 0; i < 16; i++) g.fillRect(x - w / 2 + r.range(0, w - 1.5), y + r.range(0, (H / 2) * k - 3), r.range(1, 2.5), r.range(1, 4)); } };
+    if (theme === 'saigon') { line(W * 0.37, 7); line(W * 0.63, 7); g.fillStyle = 'rgba(255,205,70,.92)'; g.fillRect(W / 2 - 7, 0, 5, H); g.fillRect(W / 2 + 2, 0, 5, H); }
+    if (theme === 'benthanh') for (let y = 0; y < H; y += 32) for (let x = 0; x < W; x += 32) { const q = ((x + y) / 32) % 2, v = r.range(-0.06, 0.06); g.fillStyle = q ? `rgba(255,240,205,${0.34 + v})` : `rgba(120,70,40,${0.2 + v})`; g.beginPath(); g.roundRect(x + 0.9, y + 0.9, 30.2, 30.2, 2.5); g.fill(); g.strokeStyle = 'rgba(255,252,240,.16)'; g.lineWidth = 1; g.strokeRect(x + 2.5, y + 2.5, 27, 27); }
+    if (theme === 'hoian') for (let y = 0; y < H; y += 32) for (let x = -(y % 64) / 2; x < W; x += 34) { g.fillStyle = `rgba(${r.next() < 0.5 ? '235,205,165' : '50,32,26'},${r.range(0.05, 0.22)})`; g.beginPath(); g.roundRect(x + 2, y + 2, 30, 28, 7); g.fill(); }
+    if (theme === 'mientay') { for (const x of [0.36, 0.64]) { const q = g.createLinearGradient(W * x - 22, 0, W * x + 22, 0); q.addColorStop(0, 'rgba(96,60,30,0)'); q.addColorStop(0.3, 'rgba(96,60,30,.32)'); q.addColorStop(0.7, 'rgba(96,60,30,.32)'); q.addColorStop(1, 'rgba(96,60,30,0)'); g.fillStyle = q; g.fillRect(W * x - 22, 0, 44, H); } for (let i = 0; i < 260; i++) { const x = r.range(e, W - e), y = r.range(3, H - 3), s = r.range(1.2, 4); g.fillStyle = 'rgba(70,42,22,.35)'; g.beginPath(); g.ellipse(x + 1, y + 1.2, s, s * 0.7, 0, 0, 7); g.fill(); g.fillStyle = ['#d8b48c', '#c0a080', '#a88a70'][i % 3]; g.beginPath(); g.ellipse(x, y, s, s * 0.7, 0, 0, 7); g.fill(); } for (let i = 0; i < 260; i++) { const x = W / 2 + r.range(-26, 26) * r.next(), y = r.range(8, H); g.strokeStyle = i % 2 ? 'rgba(110,140,50,.55)' : 'rgba(170,190,80,.5)'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + r.range(-3, 3), y - r.range(3, 8)); g.stroke(); } }
+    if (theme === 'taybac') line(W / 2, 8); g.restore();
+    // Bụi đọng sát lề rồi tới vạch sơn mép đường
+    for (const [x, d] of [[e, 1], [W - e, -1]]) { const q = g.createLinearGradient(x, 0, x + d * 34, 0); q.addColorStop(0, 'rgba(150,120,84,.4)'); q.addColorStop(1, 'rgba(150,120,84,0)'); g.fillStyle = q; g.fillRect(Math.min(x, x + d * 34), 0, 34, H); }
+    for (let i = 0; i < 8; i++) { g.fillStyle = l.curb[i % 2]; g.fillRect(e - 9, (i * H) / 8, 18, H / 8); g.fillRect(W - e - 9, (i * H) / 8, 18, H / 8); g.fillStyle = 'rgba(60,40,40,.14)'; for (const x of [e, W - e]) { g.fillRect(x - 9, (i * H) / 8, 18, 1.5); for (let k = 0; k < 5; k++) g.fillRect(x - 9 + r.range(0, 14), (i * H) / 8 + r.range(0, H / 8 - 5), r.range(1, 4), r.range(1, 5)); } }
   });
 }
 /** Gờ mặt đường tách khỏi màu sơn: trước đây vạch sơn trắng đỏ cũng bị coi là gờ nên lóa nắng */
@@ -76,17 +103,20 @@ export class World {
     const pm = new THREE.PMREMGenerator(rn), es = new THREE.Scene(); const dome = this.group.children[0] as THREE.Mesh, back = dome.position.clone(); dome.position.set(0, 0, 0); es.add(dome); const gd = new THREE.Mesh(new THREE.CircleGeometry(800, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: l.gnd })); gd.position.y = -20; es.add(gd); this.env = pm.fromScene(es, 0.03, 1, 2000); dome.position.copy(back); this.group.add(dome); pm.dispose(); s.environment = this.env.texture; s.environmentIntensity = this.envI = theme === 'hoian' || theme === 'benthanh' ? 0.9 : 0.5;
     this.ridges(l, cx, cz, theme);
     if (t) { this.road(t, l); this.ground(t, l, cx, cz, theme as Theme); this.gate(t); this.marks(race); PLACES[theme as Theme](this, t, new Rng(77), bx); } else this.arena(l);
+    { const o = motes(MOTES[theme]); this.geos.push(o.geometry); s.add(o); }
     this.group.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = o.userData.move === true; });
   }
   mesh(g: THREE.BufferGeometry, m: THREE.Material = matte, cast = true, recv = true) { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = recv; this.geos.push(g); this.group.add(o); return o; }
   inst(g: THREE.BufferGeometry, list: { x: number; y: number; z: number; r?: number; s?: number }[], m: THREE.Material = matte, cast = true) {
     if (!list.length) return; // Chia cụm theo ô để máy bỏ qua phần ngoài khung hình
     const cells = new Map<string, typeof list>(); for (const p of list) { const k = `${Math.floor(p.x / 70)},${Math.floor(p.z / 70)}`; (cells.get(k) ?? cells.set(k, []).get(k)!).push(p); }
-    const d = new THREE.Object3D(); this.geos.push(g);
-    for (const c of cells.values()) { const o = new THREE.InstancedMesh(g, m, c.length); c.forEach((p, i) => { d.position.set(p.x, p.y, p.z); d.rotation.y = p.r ?? 0; d.scale.setScalar(p.s ?? 1); d.updateMatrix(); o.setMatrixAt(i, d.matrix); }); o.castShadow = cast; o.receiveShadow = true; o.computeBoundingSphere(); this.group.add(o); }
+    const d = new THREE.Object3D(); this.geos.push(g); g.computeBoundingSphere(); const R = g.boundingSphere!.radius, reach = m === grassMat ? 78 : R < 1.3 ? 95 : R < 2.6 ? 135 : R < 4.6 ? 165 : 0;
+    for (const c of cells.values()) { const o = new THREE.InstancedMesh(g, m, c.length); c.forEach((p, i) => { d.position.set(p.x, p.y, p.z); d.rotation.y = p.r ?? 0; d.scale.setScalar(p.s ?? 1); d.updateMatrix(); o.setMatrixAt(i, d.matrix); }); o.castShadow = cast; o.receiveShadow = true; o.computeBoundingSphere(); this.group.add(o); if (reach) this.near.push({ o, c: o.boundingSphere!.center, d: reach + o.boundingSphere!.radius }); }
     if (cast && this.th !== 'taybac') this.contact(g, list);
   }
-  contacts: THREE.InstancedMesh[] = [];
+  /** Cụm đồ nhỏ và cỏ: xa quá tầm này chỉ còn vài điểm ảnh nên không vẽ */
+  near: { o: THREE.Object3D; c: THREE.Vector3; d: number }[] = [];
+  cull(p: THREE.Vector3, all: boolean, k = 1) { for (const q of this.near) q.o.visible = all || (q.c.x - p.x) ** 2 + (q.c.z - p.z) ** 2 < (q.d * k) ** 2; }
   /** Quầng tối mềm dưới chân nhà, cây, sạp hàng: thiếu nó thì đồ vật trông như đặt hờ. Đất dốc ở Tây Bắc không dùng được tấm phẳng */
   contact(g: THREE.BufferGeometry, list: { x: number; y: number; z: number; r?: number; s?: number }[]) {
     const P = g.attributes.position; let x0 = 9, x1 = -9, z0 = 9, z1 = -9, n = 0; for (let i = 0; i < P.count; i++) if (P.getY(i) < 0.7) { n++; x0 = Math.min(x0, P.getX(i)); x1 = Math.max(x1, P.getX(i)); z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i)); } if (!n || (x1 - x0) * (z1 - z0) < 0.12) return;
@@ -95,15 +125,16 @@ export class World {
   }
   floor = -99;
   sky(l: Look, cx: number, cz: number, night: boolean) {
-    const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new THREE.Color(l.top) }, b: { value: new THREE.Color(l.mid) }, c: { value: new THREE.Color(l.fog) }, sd: { value: new THREE.Vector3(...l.dir).normalize() }, n: { value: night ? 1 : 0 }, mi: this.skyU },
+    const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new THREE.Color(l.top) }, b: { value: new THREE.Color(l.mid) }, c: { value: new THREE.Color(l.fog) }, sd: { value: new THREE.Vector3(...l.dir).normalize() }, n: { value: night ? 1 : 0 }, mi: this.skyU, uT: wind },
       vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 d;uniform vec3 a,b,c,sd;uniform float n,mi;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
-      void main(){vec3 v=normalize(d);float y=v.y;vec3 k=mix(b,a,smoothstep(.02,.6,y));k=mix(c,k,smoothstep(-.02,.12,y));float s=max(dot(v,sd),0.);k+=vec3(1.,.9,.7)*(pow(s,900.)*2.+pow(s,14.)*.22*(1.-n*.7));
+      fragmentShader: `varying vec3 d;uniform vec3 a,b,c,sd;uniform float n,mi,uT;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float N(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}float F(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*N(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
+      void main(){vec3 v=normalize(d);float y=v.y;vec3 k=mix(b,a,smoothstep(.02,.6,y));k=mix(c,k,smoothstep(-.02,.12,y));float s=max(dot(v,sd),0.);if(y>.03){vec2 q=v.xz/(y+.22)*vec2(1.1,2.4)+uT*.004;float w=F(q+F(q*.6)*1.4);w=smoothstep(.5,.86,w)*smoothstep(.03,.3,y);k=mix(k,mix(mix(b,vec3(1.),.75),vec3(1.,.62,.55),n*.75),w*mix(.5,.34,n));}k+=vec3(1.,.9,.7)*(pow(s,900.)*2.+pow(s,40.)*.2+pow(s,7.)*.13*(1.-n*.5));
       if(n>.5&&y>.05){vec2 g=vec2(atan(v.x,v.z)*60.,y*90.);vec2 i=floor(g);float r=h(i);vec2 f=fract(g)-.5;k+=vec3(1.,.95,.8)*step(.965,r)*smoothstep(.28,.0,length(f))*r;k+=vec3(1.,.93,.72)*smoothstep(.9966,.9974,dot(v,normalize(vec3(.4,.42,.8))));}
       gl_FragColor=vec4(mix(k,vec3(.8,.84,.87),mi),1.);\n#include <colorspace_fragment>\n}` });
     const o = this.mesh(new THREE.SphereGeometry(900, 32, 20), m, false, false); o.position.set(cx, 0, cz); o.renderOrder = -1;
-    if (night) return; const r = new Rng(4), c = new THREE.Color(), hi = new THREE.Color('#ffffff'), lo = new THREE.Color(l.mid).lerp(new THREE.Color('#b9c6dc'), 0.45), S = new Sprites(500, false); let n = 0; (S.mesh.material as THREE.ShaderMaterial).depthTest = true; S.mesh.renderOrder = 0;
-    for (let i = 0; i < 17; i++) { const a = (i / 17) * 6.283 + r.range(-0.12, 0.12), D = r.range(420, 600), x = cx + Math.sin(a) * D, z = cz + Math.cos(a) * D, y = r.range(95, 220), w = r.range(35, 75); for (let k = 0; k < 28; k++) { const u = r.range(-1, 1), v = r.next() * (1 - u * u); c.copy(lo).lerp(hi, Math.min(1, v * 1.5 + 0.2)); S.put(n++, x + Math.cos(a) * u * w, y + v * w * 0.45, z - Math.sin(a) * u * w, w * r.range(0.16, 0.34), c, 0.55); } } S.done(n); this.sprites.push(S); this.scene.add(S.mesh);
+    if (night) return; const r = new Rng(4), c = new THREE.Color(), hi = new THREE.Color('#ffffff'), lo = new THREE.Color(l.mid).lerp(new THREE.Color('#b9c6dc'), 0.45), S = new Sprites(720, false), sd = new THREE.Vector3(...l.dir).normalize(); let n = 0; (S.mesh.material as THREE.ShaderMaterial).depthTest = true; S.mesh.renderOrder = 0;
+    // Mây tích: đáy phẳng ngả xanh, phía có nắng trắng ấm, nhiều chóp cao thấp
+    for (let i = 0; i < 15; i++) { const a = (i / 15) * 6.283 + r.range(-0.14, 0.14), D = r.range(430, 610), x = cx + Math.sin(a) * D, z = cz + Math.cos(a) * D, y = r.range(85, 205), w = r.range(40, 92), tops = [r.range(-0.6, -0.2), r.range(-0.05, 0.2), r.range(0.3, 0.7)], hs = tops.map(() => r.range(0.5, 1)); for (let k = 0; k < 46; k++) { const u = r.range(-1, 1), lift = Math.max(...tops.map((q, j) => hs[j] * Math.max(0, 1 - ((u - q) / 0.42) ** 2)), 0.12), v = r.next() ** 0.8 * lift, ox = Math.cos(a) * u, oz = -Math.sin(a) * u, lit = 0.5 + 0.5 * (ox * sd.x + oz * sd.z) * 1.1; c.copy(lo).lerp(hi, clamp(v * 1.15 + lit * 0.42, 0, 1)); S.put(n++, x + ox * w, y + v * w * 0.52, z + oz * w, w * r.range(0.11, 0.25) * (1.15 - Math.abs(u) * 0.55), c, 0.62); } } S.done(n); this.sprites.push(S); this.scene.add(S.mesh);
   }
   /** Các lớp núi đồi xa mờ dần theo không khí */
   ridges(l: Look, cx: number, cz: number, th: string) {
@@ -112,20 +143,28 @@ export class World {
   }
   /** Cây = thân + tán lá, dùng chung danh sách vị trí */
   tree(trunk: THREE.BufferGeometry | null, leaves: THREE.BufferGeometry, l: { x: number; y: number; z: number; r?: number; s?: number }[]) { if (trunk) this.inst(trunk, l); this.inst(leaves, l, leafMat); }
-  grass(t: Track, n: number, g: THREE.BufferGeometry, from: number, to: number, s = 1) { const r = new Rng(91), out = []; for (let i = 0; i < n; i++) { const S = r.range(0, t.len), d = (t.limit + from + (to - from) * r.next() ** 1.5) * (r.next() < 0.5 ? -1 : 1), p = t.point(S, d); if (nearest(t, p.x, p.z)[0] < t.limit + from * 0.8) continue; const gy = hAt(t, this.th as Theme, p.x, p.z); if (this.th === 'mientay' && gy < -0.9) continue; out.push({ x: p.x, y: gy - 0.03, z: p.z, r: r.range(0, 6.28), s: s * r.range(0.7, 1.3) }); } this.inst(g, out, grassMat, false); }
+  grass(t: Track, n: number, g: THREE.BufferGeometry, from: number, to: number, s = 1, ok: (x: number, z: number) => boolean = () => true) { const r = new Rng(91), out = []; for (let i = 0; i < n; i++) { const S = r.range(0, t.len), d = (t.limit + from + (to - from) * r.next() ** 1.5) * (r.next() < 0.5 ? -1 : 1), p = t.point(S, d); if (nearest(t, p.x, p.z)[0] < t.limit + from * 0.8) continue; const gy = hAt(t, this.th as Theme, p.x, p.z); if ((this.th === 'mientay' && gy < -0.9) || !ok(p.x, p.z)) continue; out.push({ x: p.x, y: gy - 0.03, z: p.z, r: r.range(0, 6.28), s: s * r.range(0.7, 1.3) }); } this.inst(g, out, grassMat, false); }
   ribbon(t: Track, d0: number, d1: number, y0: number, y1: number, vLen: number) {
     const P: number[] = [], U: number[] = [], I: number[] = [], n = t.n, reps = Math.round(t.len / vLen);
     for (let i = 0; i <= n; i++) { const p = t.at(i); for (const [d, y, u] of [[d0, y0, 0], [d1, y1, 1]]) { P.push(p.x + p.rx * d, p.y + y, p.z + p.rz * d); U.push(u, (i / n) * reps); } if (i < n) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
   }
   road(t: Track, l: Look) {
-    const tx = roadTex(t.def.theme, l, t.half, t.limit), bp = roadBump(t.def.theme); this.tex.push(tx, bp);
-    this.mesh(this.ribbon(t, -t.limit - 0.6, t.limit + 0.6, 0.02, 0.02, 8), new THREE.MeshStandardMaterial({ map: tx, bumpMap: bp, bumpScale: t.def.theme === 'mientay' ? 1.6 : 2.2, roughness: t.def.theme === 'hoian' ? 0.42 : 0.86, side: THREE.DoubleSide }), false);
+    const tx = roadTex(t.def.theme, l, t.half, t.limit), bp = roadBump(t.def.theme); bp.repeat.set(1, 2); this.tex.push(tx, bp);
+    this.mesh(this.ribbon(t, -t.limit - 0.6, t.limit + 0.6, 0.02, 0.02, 16), macro(new THREE.MeshStandardMaterial({ map: tx, bumpMap: bp, bumpScale: t.def.theme === 'mientay' ? 1.6 : 2.2, roughness: t.def.theme === 'hoian' ? 0.42 : 0.86, side: THREE.DoubleSide }), 0.6, 'road'), false);
     const st = canvas(16, 64, (g) => { g.fillStyle = l.curb[0]; g.fillRect(0, 0, 16, 64); g.fillStyle = l.curb[1]; g.fillRect(0, 0, 16, 32); }); this.tex.push(st);
     if (t.def.theme !== 'mientay') for (const s of [-1, 1]) for (const y of t.def.theme === 'benthanh' ? [0.3] : [0.35, 0.95]) this.mesh(this.ribbon(t, s * (t.limit + 0.35), s * (t.limit + 0.38), y, y + 0.3, 4), new THREE.MeshStandardMaterial({ map: st, side: THREE.DoubleSide, roughness: 0.8 }), false);
   }
   water(col: string, y: number, w: number, d: number, x: number, z: number, sp = 0.04, rep = 14, ns = 0.16) {
-    const n = waterNormal(); n.repeat.set(w / rep, d / rep); this.tex.push(n); const o = this.mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: col, normalMap: n, normalScale: new THREE.Vector2(ns, ns), roughness: 0.16, metalness: 0.05, envMapIntensity: 1.4, clearcoat: 0.4 }), false); o.position.set(x, y, z); this.anim.push((q) => n.offset.set(q * sp * 0.6, q * sp)); return o;
+    const o = this.mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), this.waterMat(col, sp, ns, w / rep, d / rep), false); o.position.set(x, y, z); return o;
+  }
+  /** Mặt nước: hai lớp sóng chạy lệch hướng, chỗ nông sáng hơn, vệt sáng loang theo gió */
+  waterMat(col: string, sp: number, ns: number, ru = 1, rv = 1) {
+    const n = waterNormal(); n.repeat.set(ru, rv); this.tex.push(n); this.anim.push((q) => n.offset.set(q * sp * 0.6, q * sp)); const m = new THREE.MeshPhysicalMaterial({ color: col, normalMap: n, normalScale: new THREE.Vector2(ns, ns), roughness: 0.14, metalness: 0.05, envMapIntensity: this.th === 'hoian' ? 1 : 1.35, clearcoat: 0.4 });
+    m.onBeforeCompile = (s) => { shared(s); s.uniforms.uT = wind; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 wW;').replace('#include <project_vertex>', '#include <project_vertex>\nwW=(modelMatrix*vec4(transformed,1.)).xz;');
+      const L = 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', N = THREE.ShaderChunk.normal_fragment_maps; if (!N.includes(L)) throw new Error('three đổi shader sóng');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 wW;uniform float uT;float wh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}float wn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(wh(i),wh(i+vec2(1,0)),f.x),mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x),f.y);}')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n{float a=wn(wW*.07+uT*.03),b=wn(wW*vec2(.35,.9)+uT*vec2(.25,.12));diffuseColor.rgb*=mix(.78,1.3,a);diffuseColor.rgb+=vec3(.1,.13,.12)*smoothstep(.72,.9,b)*a;}').replace('#include <normal_fragment_maps>', N.replace(L, L + '\n mapN=normalize(mapN+(texture2D(normalMap,vNormalMapUv*1.73+vec2(uT*.013,-uT*.021)).xyz*2.-1.)*vec3(.8,.8,.5));')); }; m.customProgramCacheKey = () => 'water'; return m;
   }
   ground(t: Track, l: Look, cx: number, cz: number, theme: Theme) {
     const S = 760, N = theme === 'taybac' ? 230 : theme === 'mientay' || theme === 'hoian' ? 190 : 126, g = new THREE.PlaneGeometry(S, S, N, N).rotateX(-Math.PI / 2), P = g.attributes.position, C = new Float32Array(P.count * 3), a = new THREE.Color(l.ground), b = new THREE.Color(l.ground2), c = new THREE.Color(), hole = new Uint8Array(P.count);
@@ -134,7 +173,7 @@ export class World {
       const x = P.getX(i) + cx, z = P.getZ(i) + cz, h = hAt(t, theme, x, z); P.setY(i, h); c.copy(a).lerp(b, clamp(0.5 + 0.5 * Math.sin(x * 0.11 + z * 0.07) * Math.cos(z * 0.09), 0, 1));
       if (theme === 'saigon') { const [d, y] = nearest(t, x, z); hole[i] = +(y < -0.2 && d < t.limit + 6); if (x > RIVER[1]) c.lerp(new THREE.Color('#7fb356'), 0.85); }
       if (theme === 'hoian' && Math.abs(z) > 78) c.lerp(new THREE.Color('#6f9a48'), 0.8);
-      if (theme === 'mientay' && h < -0.6) c.set('#6d7a3c');
+      if (theme === 'mientay') { const f = field(x, z), bund = Math.min(Math.abs(((x + 13) / FW) % 1 - Math.round(((x + 13) / FW) % 1)) * FW, Math.abs(((z + 7) / FD) % 1 - Math.round(((z + 7) / FD) % 1)) * FD); if (f === 1) c.set('#8fae3c').lerp(a, 0.12); if (f === 2) c.set('#7a7448'); if (bund < 2.4 && Math.abs(x + 8) > 14) c.set('#6f9a3c'); if (h < -0.7) c.set('#6d7a3c'); }
       if (theme === 'taybac') { const q = Math.floor(h / 2.6 + 0.02); c.copy(steps[((q % 5) + 5) % 5]).lerp(a, 0.25); const dh = Math.abs(hAt(t, theme, x + 1.6, z) - h) + Math.abs(hAt(t, theme, x, z + 1.6) - h); c.lerp(h < -13 ? rock : wood, clamp(dh * 0.4, 0, 0.85)); if (h > 48) c.lerp(wood, 0.6); }
       C.set([c.r, c.g, c.b], i * 3);
     }
@@ -142,7 +181,7 @@ export class World {
     g.translate(cx, 0, cz); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.computeVertexNormals();
     // Miền Tây: từng thửa ruộng có hàng lúa và bờ cỏ
     const sp = theme === 'mientay' ? canvas(512, 512, (k) => { const r = new Rng(12); k.fillStyle = '#fff'; k.fillRect(0, 0, 512, 512); for (const [x, y, w, h] of [[0, 0, 300, 250], [300, 0, 212, 330], [0, 250, 300, 262], [300, 330, 212, 182]]) { const v = r.range(0.86, 1) * 255; k.fillStyle = `rgb(${v},${v * r.range(0.93, 1)},${v * 0.9})`; k.fillRect(x, y, w, h); k.fillStyle = 'rgba(150,95,20,.3)'; for (let i = 6; i < w; i += 9) k.fillRect(x + i, y, 3, h); k.strokeStyle = '#6fa03c'; k.lineWidth = 11; k.strokeRect(x, y, w, h); } }) : speckle(1500, 0.62);
-    if (theme === 'mientay') sp.repeat.set(S / 62, S / 62); else sp.repeat.set(70, 70); this.tex.push(sp); const gm = new THREE.MeshStandardMaterial({ vertexColors: true, map: sp, roughness: 1 }); if (theme === 'taybac') paddies(gm); this.mesh(g, gm, false);
+    if (theme === 'mientay') sp.repeat.set(S / 62, S / 62); else sp.repeat.set(70, 70); this.tex.push(sp); const gm = new THREE.MeshStandardMaterial({ vertexColors: true, map: sp, roughness: 1 }); if (theme === 'taybac') paddies(gm); macro(gm, theme === 'mientay' ? 0.6 : 0.95, theme === 'taybac' ? 'pad' : 'gnd'); this.mesh(g, gm, false);
   }
   /** Dải mặt theo đường từ mẫu i0 tới i1; mỗi mép trả về [lệch ngang, độ cao tuyệt đối] */
   strip(t: Track, i0: number, i1: number, e0: (y: number) => [number, number], e1: (y: number) => [number, number], m: THREE.Material, vLen = 4, cast = false) {
@@ -190,6 +229,8 @@ export class World {
     const m = new Mesher(), g = new Mesher(), P = new THREE.Vector3(); for (let s = step; s < t.len - 12; s += step) { const p = t.atS(s); if (this.th === 'hoian' && Math.abs(p.z) < 19) continue; const w = t.limit + 0.6; for (const q of [-1, 1]) m.cyl(lit ? '#5a3a34' : '#a5774a', [p.x + p.rx * w * q, p.y + 4, p.z + p.rz * w * q], 0.15, 0.2, 8, undefined, 7); for (let i = 1; i < 10; i++) { const u = i / 5 - 1; P.set(p.x + p.rx * w * u, p.y + 6.4 + u * u * 1.4, p.z + p.rz * w * u); const c = cols[(i + Math.round(s / step)) % cols.length]; if (lit) { g.ball(c, [P.x, P.y, P.z], [0.52, 0.6, 0.52], undefined, '#fff2c0'); m.cyl('#5a3a34', [P.x, P.y + 0.62, P.z], 0.2, 0.2, 0.12, undefined, 8); } else m.add(new THREE.ConeGeometry(0.5, 1, 3), c, { p: [P.x, P.y, P.z], r: [Math.PI, p.h, 0], s: [1, 1, 0.2] }); } }
     this.mesh(m.build()); if (lit) this.mesh(g.build(), glow, false, false);
   }
+  /** Vạt cây xa quây quanh bản đồ, che chỗ mặt đất gặp chân trời */
+  grove(t: Track, bx: number[], n: number, dark: string, light: string, ok: (p: { x: number; z: number }) => boolean = () => true, from = 62) { const r = new Rng(63), l = this.scatter(t, r, bx, n, 13, 200).filter((p) => nearest(t, p.x, p.z)[0] > from && ok(p)).map((p) => ({ ...p, y: p.y - 0.4, s: r.range(0.75, 1.5) })); [0, 1, 2].forEach((k) => this.inst(grove(k, dark, light), l.filter((_, i) => i % 3 === k), leafMat, false)); }
   arena(l: Look) {
     const tx = canvas(512, 512, (g) => { g.fillStyle = l.ground; g.fillRect(0, 0, 512, 512); const r = new Rng(6); for (let i = 0; i < 2600; i++) { g.strokeStyle = `rgba(${r.next() < 0.5 ? '255,240,180' : '140,95,30'},.22)`; g.lineWidth = 2; const x = r.range(0, 512), y = r.range(0, 512), a = r.range(0, 3.14); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 13, y + Math.sin(a) * 13); g.stroke(); } }); tx.repeat.set(9, 9); this.tex.push(tx);
     this.mesh(new THREE.CircleGeometry(ARENA.R, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tx, roughness: 1 }), false);

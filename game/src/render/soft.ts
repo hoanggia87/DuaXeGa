@@ -72,6 +72,16 @@ export class Sprites {
   put(i: number, x: number, y: number, z: number, s: number, c: THREE.Color, a: number, k = 1) { this.a.setXYZW(i, x, y, z, s); this.col.setXYZW(i, c.r * k, c.g * k, c.b * k, a); }
   done(n: number) { this.mesh.count = n; this.a.needsUpdate = true; this.col.needsUpdate = true; }
 }
+/** Hạt không khí từng vùng (cánh hoa, bụi nắng, đom đóm…): GPU tự cuốn quanh camera nên mỗi ô chỉ tốn một lệnh vẽ */
+export interface MoteKind { a: string; b: string; n: number; size: number; fall: number; drift: number; sway: number; petal?: boolean; glow?: number }
+export function motes(k: MoteKind) {
+  const r = new Rng(31), P = new Float32Array(k.n * 3), S = new Float32Array(k.n); for (let i = 0; i < k.n; i++) { P.set([r.range(0, 48), r.range(0, 20), r.range(0, 48)], i * 3); S[i] = r.next(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('sd', new THREE.BufferAttribute(S, 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: wind, a: { value: new THREE.Color(k.a) }, b: { value: new THREE.Color(k.b) }, z: { value: k.size }, v: { value: new THREE.Vector3(k.drift, -k.fall, k.sway) }, gl: { value: k.glow ?? 0 }, px: { value: 1 } },
+    vertexShader: `attribute float sd;uniform float uT,z,gl,px;uniform vec3 v;uniform vec3 a,b;varying vec4 c;varying float r;void main(){float t=uT*(.7+sd*.6);vec3 B=vec3(48.,20.,48.),p=position+vec3(v.x*t+sin(t*1.3+sd*40.)*v.z,v.y*t,v.x*.4*t+cos(t+sd*70.)*v.z);p=mod(p-cameraPosition,B)-B*.5;float e=max(max(abs(p.x),abs(p.z))/24.,abs(p.y)/10.),d=length(p);vec4 q=viewMatrix*vec4(p+cameraPosition,1.);gl_Position=projectionMatrix*q;gl_PointSize=min(26.*px,z*(.6+sd*.8)*projectionMatrix[1][1]*px/max(.5,-q.z));float k=smoothstep(1.,.75,e)*smoothstep(1.5,4.,d);if(gl>0.)k*=.25+.75*pow(.5+.5*sin(uT*(1.5+sd*2.)+sd*60.),2.);c=vec4(mix(a,b,fract(sd*7.))*(1.+gl),k);r=uT*(1.+sd*3.)+sd*20.;}`,
+    fragmentShader: `varying vec4 c;varying float r;void main(){vec2 u=gl_PointCoord*2.-1.;${k.petal ? 'float s=sin(r),q=cos(r);u=mat2(q,-s,s,q)*u;u.y/=.35+.3*abs(sin(r*1.7));float d=length(u);if(d>1.)discard;float a=smoothstep(1.,.8,d);' : 'float d=length(u);if(d>1.)discard;float a=pow(1.-d,1.5);'}gl_FragColor=vec4(c.rgb,c.a*a);}` });
+  const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 6; o.onBeforeRender = (rn, _s, _c) => { const t = rn.getCurrentViewport(VP); m.uniforms.px.value = t.w / 2; m.uniformsNeedUpdate = true; }; return o;
+}
+const VP = new THREE.Vector4();
 export const waterNormal = () => canvas(256, (g) => {
   const W = 256, d = g.createImageData(W, W), T = Math.PI * 2 / W, H = (x: number, y: number) => Math.sin((3 * x + 2 * y) * T) + 0.7 * Math.sin((-4 * x + 5 * y) * T + 1) + 0.5 * Math.sin((7 * x + 6 * y) * T + 2.3) + 0.35 * Math.sin((-11 * x + 8 * y) * T + 4) + 0.25 * Math.sin((13 * x - 15 * y) * T);
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const k = 5.5, a = (H(x + 1, y) - H(x - 1, y)) * k, b = (H(x, y + 1) - H(x, y - 1)) * k, l = Math.hypot(a, b, 1), i = (y * W + x) * 4; d.data[i] = (-a / l * 0.5 + 0.5) * 255; d.data[i + 1] = (-b / l * 0.5 + 0.5) * 255; d.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; d.data[i + 3] = 255; } g.putImageData(d, 0, 0);
@@ -82,14 +92,18 @@ export interface Shot { scene: THREE.Scene; cam: THREE.Camera; r: [number, numbe
 class Shots extends Pass { list: Shot[] = []; constructor() { super(); this.needsSwap = false; }
   render(rn: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget, t: THREE.WebGLRenderTarget) { const W = t.width, H = t.height, ac = rn.autoClear; rn.autoClear = false; t.scissorTest = false; rn.setRenderTarget(t); rn.clear(); /* 3 người: ô thứ tư không vẽ, phải xoá rác */ t.scissorTest = true; for (const s of this.list) { const [x, y, w, h] = s.r, a = [Math.round(x * W), Math.round((1 - y - h) * H), Math.round(w * W), Math.round(h * H)] as const; t.viewport.set(...a); t.scissor.set(...a); rn.setRenderTarget(t); rn.clear(); s.pre?.(); rn.render(s.scene, s.cam); } t.scissorTest = false; t.viewport.set(0, 0, W, H); t.scissor.set(0, 0, W, H); rn.autoClear = ac; } }
 /** Một điểm ảnh NaN/vô cực sẽ bị quầng sáng loang trắng cả màn hình, nên lọc trước (so bit vì trình dịch có thể bỏ qua isnan) */
-const CLEAN = { uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse;bool bad(float x){return (floatBitsToUint(x)&0x7f800000u)==0x7f800000u;}bool bad3(vec3 c){return bad(c.r)||bad(c.g)||bad(c.b);}
-void main(){vec3 c=texture2D(tDiffuse,u).rgb;if(bad3(c)){vec2 p=1.5/vec2(textureSize(tDiffuse,0));c=texture2D(tDiffuse,u+vec2(p.x,0.)).rgb;if(bad3(c))c=texture2D(tDiffuse,u-vec2(p.x,p.y)).rgb;if(bad3(c))c=vec3(.3);}gl_FragColor=vec4(clamp(c,0.,24.),1.);}` };
+const CLEAN = { uniforms: { tDiffuse: { value: null }, uG: { value: new THREE.Vector3(1, 1, 1) }, uL: { value: new THREE.Vector3() }, uS: { value: 1 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse;uniform vec3 uG,uL;uniform float uS;bool bad(float x){return (floatBitsToUint(x)&0x7f800000u)==0x7f800000u;}bool bad3(vec3 c){return bad(c.r)||bad(c.g)||bad(c.b);}
+void main(){vec3 c=texture2D(tDiffuse,u).rgb;if(bad3(c)){vec2 p=1.5/vec2(textureSize(tDiffuse,0));c=texture2D(tDiffuse,u+vec2(p.x,0.)).rgb;if(bad3(c))c=texture2D(tDiffuse,u-vec2(p.x,p.y)).rgb;if(bad3(c))c=vec3(.3);}
+/* Phân màu riêng từng vùng: sắc nắng, sắc bóng râm, độ rực */ float l=dot(c,vec3(.2126,.7152,.0722));c=max(vec3(0.),mix(vec3(l),c,uS))*uG+uL*exp(-l*7.)*l*2.5;gl_FragColor=vec4(clamp(c,0.,24.),1.);}` };
+export interface Grade { gain: [number, number, number]; shade: [number, number, number]; sat: number }
+export const NEUTRAL: Grade = { gain: [1, 1, 1], shade: [0, 0, 0], sat: 1 };
 /** Vẽ mọi ô màn hình vào một khung HDR rồi thêm quầng sáng một lần duy nhất */
 export class Post {
-  c: EffectComposer; shots = new Shots(); bloom: UnrealBloomPass;
+  c: EffectComposer; shots = new Shots(); bloom: UnrealBloomPass; clean = new ShaderPass(CLEAN);
   constructor(r: THREE.WebGLRenderer) { this.c = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples: 4, resolveDepthBuffer: false }));
-    /* Chỉ tấm vẽ cảnh (số 2) cần khử răng cưa và độ sâu; tấm hậu kỳ mà cũng có thì tốn thêm gần 1/4 thời gian vẽ */ this.c.renderTarget1.samples = 0; this.c.renderTarget1.depthBuffer = false; this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.55, 1.2); this.c.addPass(this.shots); this.c.addPass(new ShaderPass(CLEAN)); this.c.addPass(this.bloom); this.c.addPass(new OutputPass()); }
+    /* Chỉ tấm vẽ cảnh (số 2) cần khử răng cưa và độ sâu; tấm hậu kỳ mà cũng có thì tốn thêm gần 1/4 thời gian vẽ */ this.c.renderTarget1.samples = 0; this.c.renderTarget1.depthBuffer = false; this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.55, 1.2); this.c.addPass(this.shots); this.c.addPass(this.clean); this.c.addPass(this.bloom); this.c.addPass(new OutputPass()); }
   size(w: number, h: number, pr: number) { this.c.setPixelRatio(pr); this.c.setSize(w, h); this.bloom.setSize((w * pr) / 2, (h * pr) / 2); }
+  grade(g: Grade) { const u = this.clean.uniforms; u.uG.value.set(...g.gain); u.uL.value.set(...g.shade); u.uS.value = g.sat; }
   set samples(n: number) { const t = this.c.renderTarget2; if (t.samples !== n) { t.samples = n; t.dispose(); } }
   get samples() { return this.c.renderTarget2.samples; }
   render(l: Shot[]) { this.shots.list = l; this.c.render(); }

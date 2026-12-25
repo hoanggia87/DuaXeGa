@@ -4,6 +4,9 @@ import { clamp } from '../sim/math.ts';
 /** Sông Sài Gòn chảy dọc trục z giữa hai mốc x này */
 export const RIVER = [69, 133] as const;
 export const CANAL = -8; // kênh ở miền Tây, chạy dọc trục z
+/** Thửa ruộng miền Tây: 0 lúa chín, 1 lúa non, 2 ruộng ngập nước */
+export const FW = 54, FD = 46;
+export function field(x: number, z: number) { if (Math.abs(x - CANAL) < 30) return 0; const a = Math.floor((x + 13) / FW), b = Math.floor((z + 7) / FD), h = Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1; return h < 0.44 ? 0 : h < 0.74 ? 1 : 2; }
 export const stream = (z: number) => 10 * Math.sin(z / 24) + 5 * Math.sin(z / 11);
 /** [khoảng cách tới tim đường, độ cao đường, chỉ số, lệch có dấu (dương = bên phải)] */
 export function nearest(t: Track, x: number, z: number): [number, number, number, number] {
@@ -19,7 +22,7 @@ export function hAt(t: Track, th: Theme, x: number, z: number): number {
   if (th === 'benthanh') return -0.3;
   if (th === 'hoian') return Math.abs(z - hoai(x)) < 22 ? -5 : 0.25;
   const [d, y] = nearest(t, x, z);
-  if (th === 'mientay') return Math.abs(x - CANAL) < 8 ? -3.2 : -0.35 + smooth(40, 120, d) * Math.max(0, Math.sin(x * 0.03) * Math.cos(z * 0.026)) * 1.2;
+  if (th === 'mientay') return Math.abs(x - CANAL) < 8 ? -3.2 : field(x, z) === 2 && d > t.limit + 5 ? -0.6 : -0.35 + smooth(40, 120, d) * Math.max(0, Math.sin(x * 0.03) * Math.cos(z * 0.026)) * 1.2;
   // Tây Bắc: trộn độ cao theo khoảng cách để sườn núi liền mạch, trong vòng là thung lũng, ngoài vòng là vách núi
   let w = 0, s = 0, side = 0; for (let i = 0; i < t.n; i += 4) { const p = t.samples[i], dx = x - p.x, dz = z - p.z, k = 1 / ((dx * dx + dz * dz) ** 2 + 1); w += k; s += p.y * k; side += (dx * p.rx + dz * p.rz > 0 ? 1 : -1) * k; }
   const yb = d < t.limit + 5 ? y : s / w, inside = side > 0, e = d - t.limit - 1.5; let h = yb - 0.4; if (e <= 0) return y - 0.4;
