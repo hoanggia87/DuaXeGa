@@ -188,4 +188,4 @@ Thời gian vẽ một khung hình, 4 người, 1920×1080, M1 Pro, đo bằng `
 - **Giao diện:** font Baloo 2, hình vật phẩm 3D thay emoji, bục trao giải 3D, màn tải bằng ảnh đường đua. Mã giao diện vẫn nằm trong `main.ts`, chưa tách thư mục `ui/`.
 - **Tối ưu:** vật ở xa không vẽ. Chưa làm: mức chất lượng Thấp/Vừa/Cao tự chọn và dựng cảnh theo từng phần.
 - **App iOS:** giữ nguyên giao diện, chỉ cập nhật ảnh nhân vật, xe và đường đua.
-- **Chưa thử:** iPhone thật, máy M1 thường, tai nghe thử âm thanh.
+- **Chưa thử:** iPhone thật, máy M1 thường, chưa nghe thử âm thanh thật.
