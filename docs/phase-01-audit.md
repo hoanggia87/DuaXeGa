@@ -217,3 +217,14 @@ Thời gian vẽ một khung hình, 4 người, 1920×1080, M1 Pro, đo bằng `
 - **Âm thanh:** tiếng lốp rít khi drift, va, tiếp đất, nhận đồ, thắng, thua, kỷ lục, nút bấm. Tất cả theo hai thanh âm lượng và nút tắt tiếng.
 - **Số đo 4 người, chạy xen kẽ với bản Phase 04 trên cùng máy (6 lượt):** Miền Tây 8,6 so với 8,2 ms; Tây Bắc 6,3 so với 6,1 ms. Máy đang chạy nhiều việc khác thì số đo có thể gần gấp đôi, nên luôn đo xen kẽ hai bản khi so sánh.
 - **Chưa thử:** iPhone thật, máy M1 thường, chưa nghe thử âm thanh thật.
+
+## 12. Đã làm: Phase 06, tối ưu và kiểm tra (25/12/2026)
+
+- **Nơi tốn thật sự:** hộp quà 8 nghìn tam giác vẽ đủ mọi hộp cho từng ô màn hình; vật gộp dài cả bản đồ không bao giờ được cắt bỏ; vật ở xa vẫn vẽ đủ chi tiết. React không vẽ lại lần nào trong 12 giây đua nên không cần sửa.
+- **`render/lod.ts`:** bản nhẹ cho vật ở xa, dùng chung đỉnh với bản gốc, chỉ thêm bảng chỉ số; vật dài chia ô. So ảnh cùng góc, độ giống từ 0,983 đến 1,000, thấp nhất là hộp quà bị ép dùng bản nhẹ ở sát mặt.
+- **Số đo 4 người, xen kẽ với bản Phase 05:** Sài Gòn 5,1 còn 4,9; Bến Thành 6,9 còn 6,0; Hội An 5,2 còn 4,9; Miền Tây 7,5 còn 6,9; Tây Bắc 5,7 còn 5,5 ms. Tam giác giảm 22–31%. Miền Tây theo mức hình: Nhẹ 4,5, Vừa 6,2, Đẹp nhất 11,2 ms.
+- **Đổi đường:** trước làm khựng 180–370 ms, nay dưới 1 ms, cảnh dựng sau một nhịp. Tạm dừng thì ngừng vẽ.
+- **Ảnh:** đổi sang WebP, 2,5 MB còn 0,5 MB. App iPhone vẫn dùng ảnh PNG riêng.
+- **Độ bền:** mất card đồ họa thì tự dừng rồi dựng lại đúng trận đang chạy; không có WebGL 2 thì có lời báo; có màn chờ khi mở trang.
+- **Điện thoại:** mức Tự động khởi đầu nhẹ hơn. Máy yếu thì giảm khử răng cưa, vật ở xa, rồi mới giảm độ nét. Sửa bố cục khi còn thanh địa chỉ Safari.
+- **Công cụ mới:** `tools/profile.mjs` (soi chỗ tốn), `tools/robust.mjs` (độ bền), `tools/sound.mjs` (đo tín hiệu âm thanh).

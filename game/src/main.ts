@@ -29,7 +29,10 @@ import { mount } from './ui/App.tsx';
 
 // Tệp này chạy trận đấu, mạng và khung hình 3D. Giao diện nằm trong ui/, nhận trạng thái qua `ui.set` và gọi ngược lại qua `act`.
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!, snd = new Audio();
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+function noGpu(): never { document.querySelector('#ui')!.innerHTML = '<div class="nogpu"><h1>Máy này chưa mở được đồ họa 3D</h1><p>Hãy cập nhật trình duyệt, hoặc bật tăng tốc phần cứng trong phần cài đặt của trình duyệt rồi tải lại trang.</p></div>'; throw new Error('Không có WebGL 2'); }
+const renderer = (() => { try { return new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { return noGpu(); } })();
+/* Hệ điều hành có thể thu hồi card đồ họa (máy ngủ, thiếu bộ nhớ). Dừng trận, rồi dựng lại cảnh từ đúng trận đang chạy */
+let lost = false; canvas.addEventListener('webglcontextlost', () => { lost = true; if (phase === 'race' && !loading) setPause(true); view?.dispose(); /* dọn ngay lúc này, card mới không nhận đồ của card cũ */ }); canvas.addEventListener('webglcontextrestored', () => { lost = false; still = 0; if (race) build(race, true); });
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 const post = new Post(renderer);
 
@@ -91,7 +94,7 @@ function command(p: Player, k: string, v: string) {
   else if (k === 'ok' && phase === 'lobby') { p.step = Math.min(2, p.step + 1); at = 'play'; snd.blip(true); } else if (k === 'back' && phase === 'lobby') { p.step = Math.max(0, p.step - 1); snd.blip(false); }
   else if (k === 'pause' && phase === 'race' && !loading) return setPause(true);
   else if (host) {
-    if (k === 'mode' && MODES.some(([i]) => i === v)) { const was = demoKey(); cfg.mode = v as Cfg['mode']; resume = null; if (phase === 'lobby' && was !== demoKey()) startDemo(); } else if (k === 'track' && TRACKS.some((t) => t.id === v)) { cfg.track = v; if (phase === 'lobby') startDemo(); } else if (k === 'diff' && DIFFS.some(([i]) => i === v)) cfg.diff = v as Cfg['diff'];
+    if (k === 'mode' && MODES.some(([i]) => i === v)) { const was = demoKey(); cfg.mode = v as Cfg['mode']; resume = null; if (phase === 'lobby' && was !== demoKey()) demoSoon(); } else if (k === 'track' && TRACKS.some((t) => t.id === v)) { cfg.track = v; if (phase === 'lobby') demoSoon(); } else if (k === 'diff' && DIFFS.some(([i]) => i === v)) cfg.diff = v as Cfg['diff'];
     else if (k === 'start' && phase === 'lobby') return begin(); else if (k === 'resume' && phase === 'pause') return setPause(false); else if (k === 'next' && phase === 'results') return next(); else if (k === 'lobby') return toLobby(); else if (k === 'restart' && phase === 'pause') return startRace(false);
     saveCfg();
   }
@@ -133,17 +136,21 @@ function readKb() {
 }
 
 // ---------- Cài đặt ----------
-const QUALITY = { auto: { ratio: 1.75, pixels: 3.6e6, samples: 4, shadow: 4096 }, high: { ratio: 2, pixels: 6.5e6, samples: 4, shadow: 4096 }, mid: { ratio: 1.25, pixels: 2.1e6, samples: 2, shadow: 2048 }, low: { ratio: 1, pixels: 1e6, samples: 0, shadow: 1024 } };
+/* detail: tầm nhìn và độ chi tiết của vật ở xa. Điện thoại, máy tính bảng ở mức tự động khởi đầu nhẹ hơn cho đỡ nóng máy */
+const QUALITY = { auto: TOUCH ? { ratio: 1.75, pixels: 1.9e6, samples: 2, shadow: 2048, detail: 0.85 } : { ratio: 1.75, pixels: 3.6e6, samples: 4, shadow: 4096, detail: 1 }, high: { ratio: 2, pixels: 6.5e6, samples: 4, shadow: 4096, detail: 1.25 }, mid: { ratio: 1.25, pixels: 2.1e6, samples: 2, shadow: 2048, detail: 0.85 }, low: { ratio: 1, pixels: 1e6, samples: 0, shadow: 1024, detail: 0.6 } };
 function applyView() { if (!view) return; view.tilt = settings.tilt && !settings.calm; view.calm = settings.calm; }
-function applyShadow() { const s = view.world.sun.shadow, n = QUALITY[settings.quality].shadow; if (s.mapSize.x === n) return; s.mapSize.set(n, n); s.map?.dispose(); s.map = null; renderer.shadowMap.needsUpdate = true; }
-function applyQuality() { scale = 1; slow = 0; avg = 1 / 60; post.samples = QUALITY[settings.quality].samples; post.bloom.enabled = settings.quality !== 'low'; if (view) applyShadow(); size(); }
+function applyShadow() { view.world.detail = QUALITY[settings.quality].detail * (weak ? 0.7 : 1); const s = view.world.sun.shadow, n = QUALITY[settings.quality].shadow; if (s.mapSize.x === n) return; s.mapSize.set(n, n); s.map?.dispose(); s.map = null; renderer.shadowMap.needsUpdate = true; }
+function applyQuality() { scale = 1; weak = false; slow = 0; avg = 1 / 60; post.samples = QUALITY[settings.quality].samples; post.bloom.enabled = settings.quality !== 'low'; if (view) applyShadow(); size(); }
 const applySound = () => snd.levels(settings.music / 100, settings.sfx / 100, settings.muted);
 const root = document.documentElement, canFullscreen = !!root.requestFullscreen && document.fullscreenEnabled;
 document.addEventListener('fullscreenchange', () => ui.set({ fullscreen: !!document.fullscreenElement }));
 
 // ---------- Cuộc đua ----------
 const kartOf = (p: Player): Kart | undefined => (demo ? undefined : race?.karts.find((k) => k.e.human && k.e.slot === p.slot));
-function build(r: Race) { view?.dispose(); race = r; view = new View(r, renderer); applyView(); applyShadow(); post.bloom.strength = view.world.th === 'hoian' ? 0.2 : 0.3; renderer.toneMappingExposure = view.world.look.exposure; renderer.shadowMap.needsUpdate = true; acc = 0; const t = r.track, y = t?.samples.map((q) => q.y) ?? [0]; info = t && { len: Math.round(t.len / 10) * 10, climb: Math.round(Math.max(...y) - Math.min(...y)), ...view.world.mini }; }
+let demoT = 0;
+/** Đổi đường đang xem: giao diện phản hồi ngay, cảnh 3D dựng sau một nhịp; bấm liên tục thì chỉ dựng đường cuối */
+function demoSoon() { clearTimeout(demoT); demoT = window.setTimeout(() => { if (phase === 'lobby') { startDemo(); sync(); } }, 140); }
+function build(r: Race, again = false) { clearTimeout(demoT); view?.dispose(); race = r; view = new View(r, renderer); applyView(); applyShadow(); post.bloom.strength = view.world.th === 'hoian' ? 0.2 : 0.3; renderer.toneMappingExposure = view.world.look.exposure; renderer.shadowMap.needsUpdate = true; acc = 0; if (again) return; const t = r.track, y = t?.samples.map((q) => q.y) ?? [0]; info = t && { len: Math.round(t.len / 10) * 10, climb: Math.round(Math.max(...y) - Math.min(...y)), ...view.world.mini }; }
 let botOff = 0; // đổi dàn máy mỗi lần xuất phát, giữ nguyên trong một giải đấu
 const bots = (used: Set<string>, n: number): Entrant[] => CHARACTERS.map((_, i) => CHARACTERS[(i + botOff) % 12]).filter((c) => !used.has(c.id)).slice(0, n).map((c) => ({ char: c.id, kart: KARTS[(CHARACTERS.indexOf(c) * 3 + 1) % KARTS.length].id, human: false, slot: -1, name: c.name }));
 const demoKey = () => (cfg.mode === 'rice' ? 'rice' : cfg.track);
@@ -225,7 +232,7 @@ Object.assign(act, {
   home() { if (phase !== 'lobby') return leave('home'); players.delete(KB); at = 'home'; resume = null; refresh(); },
   continueCup() { if (!progress.cup) return; resume = progress.cup.next; cfg.mode = 'cup'; cfg.diff = progress.cup.diff; at = 'play'; for (const p of list()) restorePick(p); act.choose({ track: TRACKS[resume].id }); },
   start: begin, command(slot, k, v = '') { const p = players.get(slot); if (p) command(p, k, v); },
-  choose(patch) { const was = demoKey(); if (patch.mode && patch.mode !== cfg.mode) resume = null; Object.assign(cfg, patch); saveCfg(); if (demoKey() !== was) startDemo(); refresh(); },
+  choose(patch) { const was = demoKey(); if (patch.mode && patch.mode !== cfg.mode) resume = null; Object.assign(cfg, patch); saveCfg(); if (demoKey() !== was) demoSoon(); refresh(); },
   pause: () => { if (phase === 'race' && !loading) setPause(true); }, resume: () => { if (phase === 'pause') setPause(false); }, skip: () => { if (fly > 0) skipFly(); }, restart: () => startRace(false), lobby: toLobby, next,
   nextTrack() { if (cfg.mode === 'rice') cfg.mode = 'quick'; else cfg.track = TRACKS[(TRACKS.findIndex((t) => t.id === cfg.track) + 1) % TRACKS.length].id; saveCfg(); startRace(); },
   set(patch: Partial<Settings>) { Object.assign(settings, patch); saveSettings(); if (patch.quality) applyQuality(); if ('tilt' in patch || 'calm' in patch) applyView(); if ('music' in patch || 'sfx' in patch || 'muted' in patch) applySound(); sync(); },
@@ -266,18 +273,19 @@ function pump() {
 }
 
 // ---------- Vòng lặp ----------
-const STEP = 1 / 60; let last = performance.now(), avg = 1 / 60, scale = 1, slow = 0; const stats = { fps: 60, ms: 0 };
-function size() { const w = innerWidth, h = innerHeight; const q = QUALITY[settings.quality], pr = Math.min(settings.quality === 'high' ? Math.max(devicePixelRatio, 1.5) : devicePixelRatio, q.ratio, Math.sqrt(q.pixels / (w * h))) * scale; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.size(w, h, pr); } addEventListener('resize', size); applyQuality(); applySound();
+const STEP = 1 / 60; let last = performance.now(), avg = 1 / 60, scale = 1, slow = 0, weak = false, still = 0; const stats = { fps: 60, ms: 0 };
+function size() { still = 0; const w = innerWidth, h = innerHeight; const q = QUALITY[settings.quality], pr = Math.min(settings.quality === 'high' ? Math.max(devicePixelRatio, 1.5) : devicePixelRatio, q.ratio, Math.sqrt(q.pixels / (w * h))) * scale; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.size(w, h, pr); } addEventListener('resize', size); applyQuality(); applySound();
 let benching = false;
 function loop(now: number) {
-  requestAnimationFrame(loop); if (!race || benching) return; const raw = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; const run = !loading && (phase === 'race' || demo), dt = run ? raw : 0;
-  avg += (raw - avg) * 0.05; stats.fps = 1 / avg; slow = avg > 1 / 48 ? slow + raw : 0; if (slow > 2.5 && settings.quality === 'auto' && !document.hidden && (post.samples > 2 || scale > 0.55)) { /* máy đuối: giảm khử răng cưa trước, rồi mới giảm độ nét */ if (post.samples > 2) post.samples = 2; else scale *= 0.85; slow = 0; avg = 1 / 60; size(); }
+  requestAnimationFrame(loop); if (!race || benching || lost) return; const raw = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; const run = !loading && (phase === 'race' || demo), dt = run ? raw : 0;
+  avg += (raw - avg) * 0.05; stats.fps = 1 / avg; slow = avg > 1 / 48 ? slow + raw : 0; if (slow > 2.5 && settings.quality === 'auto' && !document.hidden && (post.samples > 2 || !weak || scale > 0.55)) { /* máy đuối: giảm khử răng cưa, rồi vật ở xa, sau cùng mới giảm độ nét */ if (post.samples > 2) post.samples = 2; else if (!weak) { weak = true; applyShadow(); } else scale *= 0.85; slow = 0; avg = 1 / 60; size(); }
   acc += dt; readKb();
   if (fly > 0 && phase === 'race' && !loading) { acc = 0; fly -= raw; for (const p of players.values()) { if ((p.b | p.latch) & (BIT.item | BIT.drift)) fly = 0; p.latch = 0; } if (fly <= 0) skipFly(); }
   while (acc >= STEP) {
     acc -= STEP; if (!demo) for (const p of players.values()) { const k = kartOf(p); if (!k || k.auto || k.finished) continue; if (p.slot !== KB && now - p.last > 1500) { p.x = 0; p.b = 0; } const b = p.b | p.latch; p.latch = 0; k.inp = { ...noInput(), x: p.x, gas: !!(b & BIT.gas), brake: !!(b & BIT.brake), drift: !!(b & BIT.drift), item: !!(b & BIT.item), look: !!(b & BIT.look) }; }
     race.step(STEP); pump(); if (race.done && !demo) { results(); break; }
   }
+  /* Tạm dừng thì hình đứng yên: vẽ vài khung rồi nghỉ, đỡ nóng máy */ if (phase !== 'pause') still = 0; else if (++still > 3) return;
   const a = acc / STEP; view.tour = demo && at === 'home'; view.update(dt, a); feel(); const W = innerWidth, H = innerHeight, ids = demo ? [race.order[2].id] : live.map((k) => k.id), R = rects(ids.length); renderer.info.autoReset = false; renderer.info.reset();
   const box = (e: HTMLElement): Shot['r'] => { const b = e.getBoundingClientRect(); return [b.left / W, b.top / H, b.width / W, b.height / H]; }, picking = phase === 'lobby' && holes.panes.size > 0;
   post.grade(picking || phase === 'results' ? NEUTRAL : GRADES[view.world.th]);
@@ -290,7 +298,7 @@ function loop(now: number) {
   if (!demo) { updateHud(dt); if (phase === 'race' && fly <= 0) snd.engines(live); for (const k of live) { const p = players.get(k.e.slot); if (!p) continue; const m = JSON.stringify({ t: 'h', it: k.item ? ITEMS[k.item].icon : '', id: k.item ?? '', n: k.itemN, rk: k.rank, lp: race.mode === 'rice' ? `${k.rice} bông` : `${Math.min(race.laps, Math.max(1, k.lap + 1))}/${race.laps}` }); if (m !== p.sent) { p.sent = m; to(p.slot, JSON.parse(m)); } } }
   stats.ms = performance.now() - now;
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'race' && !loading) setPause(true); });
+document.addEventListener('visibilitychange', () => { still = 0; if (document.hidden && phase === 'race' && !loading) setPause(true); });
 // Trang chụp chân dung nhân vật, dùng khi tạo ảnh trong public/chars
 function portraits() {
   const out: Record<string, string> = {}; renderer.setPixelRatio(1); renderer.setSize(384, 384, false); renderer.setRenderTarget(null); renderer.setClearColor(0, 0); renderer.toneMappingExposure = 1;

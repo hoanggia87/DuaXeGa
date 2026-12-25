@@ -26,7 +26,7 @@ function Pane({ r, i, n, rice, laps }: { r: Racer; i: number; n: number; rice: b
         if (changed('lap', v.rice ?? v.lap)) { lap.textContent = v.rice === null ? `Vòng ${v.lap}/${v.laps}` : `${v.rice}`; if (v.rice !== null && !first) kick(lap, 'chg'); }
         pips.forEach((p, k) => { const f = Math.round((k < v.lap - 1 ? 1 : k > v.lap - 1 ? 0 : v.part) * 50) / 50; if (changed('p' + k, f)) p.style.setProperty('--f', `${f}`); });
         if (changed('speed', v.speed)) speed.textContent = `${v.speed}`; el.classList.toggle('bst', v.boost);
-        const id = v.rolling ? ITEM_IDS[Math.floor(performance.now() / 80) % ITEM_IDS.length] : v.item; if (v.item && !v.rolling && was.had !== v.item) kick(item, 'got'); was.had = v.rolling ? '' : v.item; if (was.count !== undefined && v.count < (was.count as number) && !v.rolling) kick(item, 'used'); if (changed('item', id)) { img.hidden = !id; if (id) img.src = asset(`items/${id}.png`); } if (changed('count', v.count)) count.textContent = v.count > 1 ? `×${v.count}` : '';
+        const id = v.rolling ? ITEM_IDS[Math.floor(performance.now() / 80) % ITEM_IDS.length] : v.item; if (v.item && !v.rolling && was.had !== v.item) kick(item, 'got'); was.had = v.rolling ? '' : v.item; if (was.count !== undefined && v.count < (was.count as number) && !v.rolling) kick(item, 'used'); if (changed('item', id)) { img.hidden = !id; if (id) img.src = asset(`items/${id}.webp`); } if (changed('count', v.count)) count.textContent = v.count > 1 ? `×${v.count}` : '';
         item.classList.toggle('roll', v.rolling); item.classList.toggle('has', !!v.item && !v.rolling);
         const d = Math.round(v.drift * 60) / 60; if (changed('drift', d)) { drift.classList.toggle('on', d > 0); arc.forEach((a, k) => a.style.setProperty('--f', `${Math.max(0, Math.min(1, d - k))}`)); } if (changed('tier', v.tier)) { drift.dataset.t = `${v.tier}`; if (v.tier) kick(drift, 'beat'); }
         if (chipLeft > 0) { if ((chipLeft -= dt) <= 0) chip.classList.remove('on'); } else if (queue.length && msgLeft <= 0 && (chipLeft -= dt) < -0.16) { const [text, tone] = queue.shift()!; chip.textContent = text; chip.dataset.tone = tone; kick(chip, 'on'); chipLeft = queue.length ? 0.8 : 1.3; }
@@ -37,7 +37,7 @@ function Pane({ r, i, n, rice, laps }: { r: Racer; i: number; n: number; rice: b
   }, [r.slot, rice]);
   return <div ref={root} className={`hud${r.touch ? ' touch' : ''}${n > 1 ? ' split' : ''}`} style={vars({ '--c': r.color, left: pct(x), top: pct(y), width: pct(w), height: pct(h) })}><div className="in">
     <div className="wind" />
-    <div className="info"><div className="lap">{rice && <img src={asset('items/lua.png')} alt="Lúa" />}<b className="lapno" />{!rice && <span className="pips">{Array.from({ length: laps }, (_, k) => <i key={k} />)}</span>}</div><span className="time" />{n > 1 && <span className="name">{r.name}</span>}</div>
+    <div className="info"><div className="lap">{rice && <img src={asset('items/lua.webp')} alt="Lúa" />}<b className="lapno" />{!rice && <span className="pips">{Array.from({ length: laps }, (_, k) => <i key={k} />)}</span>}</div><span className="time" />{n > 1 && <span className="name">{r.name}</span>}</div>
     <div className="item"><img alt="" hidden /><b /></div>
     <div className="map"><canvas width={240} height={240} /></div>
     <div className="rank"><b /><small>/8</small></div>

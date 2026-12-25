@@ -43,3 +43,4 @@ h2 { font-size: 2.5rem; font-weight: 800; line-height: 1.05; letter-spacing: -.0
 /* Ít chuyển động */
 .calm *, .calm *::before, .calm *::after { animation-duration: .001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
 .calm .curtain, .calm .wind, .calm .confetti { display: none; }
+.nogpu { position: fixed; inset: 0; display: grid; place-content: center; gap: .6rem; padding: 2rem; text-align: center; color: #fff6e0; background: #21163a; } .nogpu p { max-width: 34rem; margin: 0; opacity: .85; }

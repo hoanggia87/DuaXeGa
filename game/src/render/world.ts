@@ -1,3 +1,4 @@
+import { cellOf, farOf, lite, split } from './lod.ts';
 import * as THREE from 'three';
 import { Mesher, matte, glow } from './mesher.ts';
 import { Leaves, Sprites, leafMat, grassMat, grassGeo, waterNormal, speckle, wind, motes, NEUTRAL, type Grade, type MoteKind } from './soft.ts';
@@ -104,19 +105,30 @@ export class World {
     this.ridges(l, cx, cz, theme);
     if (t) { this.road(t, l); this.ground(t, l, cx, cz, theme as Theme); this.gate(t); this.marks(race); PLACES[theme as Theme](this, t, new Rng(77), bx); } else this.arena(l);
     { const o = motes(MOTES[theme]); this.geos.push(o.geometry); s.add(o); }
+    this.chunk();
     this.group.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = o.userData.move === true; });
+  }
+  /** Vật tĩnh dài cả bản đồ (mặt đất, dây đèn, dãy nhà gộp) thì chia ô, mỗi ô chừng 4 nghìn tam giác, ít nhất 60 m */
+  chunk() {
+    for (const o of [...this.group.children] as THREE.Mesh[]) {
+      const g = o.geometry; if (!o.isMesh || (o as THREE.InstancedMesh).isInstancedMesh || o.userData.move || !g.index || g.index.count < 6000 || o.material instanceof THREE.ShaderMaterial) continue; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere!.radius < 55) continue;
+      const soft = o.material === matte || o.material === glow, far = soft ? lite(g, 0.16) : null; if (far) this.geos.push(far);
+      if (!g.boundingBox) g.computeBoundingBox(); const e = g.boundingBox!.getSize(new THREE.Vector3()), size = Math.max(60, Math.sqrt((e.x * e.z * 12000) / g.index.count)), lo = far && split(far, size); o.updateMatrix(); this.group.remove(o);
+      for (const [k, q] of split(g, size)) { const p = new THREE.Mesh(q, o.material); p.castShadow = o.castShadow; p.receiveShadow = o.receiveShadow; p.renderOrder = o.renderOrder; p.position.copy(o.position); p.quaternion.copy(o.quaternion); p.scale.copy(o.scale); this.geos.push(q); this.group.add(p); const b = lo?.get(k); if (b) { this.geos.push(b); const s = q.boundingSphere!; this.near.push({ o: p, c: s.center.clone().applyMatrix4(o.matrix), d: 1e6, full: q, lite: b, far: farOf(0.16) + s.radius * 0.6 }); } }
+    }
   }
   mesh(g: THREE.BufferGeometry, m: THREE.Material = matte, cast = true, recv = true) { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = recv; this.geos.push(g); this.group.add(o); return o; }
   inst(g: THREE.BufferGeometry, list: { x: number; y: number; z: number; r?: number; s?: number }[], m: THREE.Material = matte, cast = true) {
     if (!list.length) return; // Chia cụm theo ô để máy bỏ qua phần ngoài khung hình
     const cells = new Map<string, typeof list>(); for (const p of list) { const k = `${Math.floor(p.x / 70)},${Math.floor(p.z / 70)}`; (cells.get(k) ?? cells.set(k, []).get(k)!).push(p); }
-    const d = new THREE.Object3D(); this.geos.push(g); g.computeBoundingSphere(); const R = g.boundingSphere!.radius, reach = m === grassMat ? 78 : R < 1.3 ? 95 : R < 2.6 ? 135 : R < 4.6 ? 165 : 0;
-    for (const c of cells.values()) { const o = new THREE.InstancedMesh(g, m, c.length); c.forEach((p, i) => { d.position.set(p.x, p.y, p.z); d.rotation.y = p.r ?? 0; d.scale.setScalar(p.s ?? 1); d.updateMatrix(); o.setMatrixAt(i, d.matrix); }); o.castShadow = cast; o.receiveShadow = true; o.computeBoundingSphere(); this.group.add(o); if (reach) this.near.push({ o, c: o.boundingSphere!.center, d: reach + o.boundingSphere!.radius }); }
+    const d = new THREE.Object3D(); this.geos.push(g); g.computeBoundingSphere(); const R = g.boundingSphere!.radius, reach = m === grassMat ? 78 : R < 1.3 ? 95 : R < 2.6 ? 135 : R < 4.6 ? 165 : 0, can = (m === matte || m === glow) && g.index && g.index.count > 900; let cut = cellOf(R), low = can ? lite(g, cut) : null; if (can && !low) low = lite(g, (cut *= 1.7)); if (low) this.geos.push(low);
+    for (const c of cells.values()) { const o = new THREE.InstancedMesh(g, m, c.length); c.forEach((p, i) => { d.position.set(p.x, p.y, p.z); d.rotation.y = p.r ?? 0; d.scale.setScalar(p.s ?? 1); d.updateMatrix(); o.setMatrixAt(i, d.matrix); }); o.castShadow = cast; o.receiveShadow = true; o.computeBoundingSphere(); this.group.add(o); if (reach || low) this.near.push({ o, c: o.boundingSphere!.center, d: reach ? reach + o.boundingSphere!.radius : 1e6, full: g, lite: low, far: farOf(cut) + o.boundingSphere!.radius * 0.6 }); }
     if (cast && this.th !== 'taybac') this.contact(g, list);
   }
   /** Cụm đồ nhỏ và cỏ: xa quá tầm này chỉ còn vài điểm ảnh nên không vẽ */
-  near: { o: THREE.Object3D; c: THREE.Vector3; d: number }[] = [];
-  cull(p: THREE.Vector3, all: boolean, k = 1) { for (const q of this.near) q.o.visible = all || (q.c.x - p.x) ** 2 + (q.c.z - p.z) ** 2 < (q.d * k) ** 2; }
+  near: { o: THREE.Mesh; c: THREE.Vector3; d: number; full: THREE.BufferGeometry; lite: THREE.BufferGeometry | null; far: number }[] = []; /** Mức chi tiết theo cài đặt hình ảnh, 1 là đầy đủ */ detail = 1;
+  /** `all`: lần vẽ có tính bóng nên cần đủ mọi vật. `k`: tầm nhìn. `px`: chiều cao ô màn hình tính bằng điểm ảnh */
+  cull(p: THREE.Vector3, all: boolean, k = 1, px = 900) { const D = this.detail, L = (px / 450) * D; for (const q of this.near) { const d = (q.c.x - p.x) ** 2 + (q.c.z - p.z) ** 2; q.o.visible = all || d < (q.d * k * D) ** 2; if (q.lite) q.o.geometry = all || d < (q.far * L) ** 2 ? q.full : q.lite; } }
   /** Quầng tối mềm dưới chân nhà, cây, sạp hàng: thiếu nó thì đồ vật trông như đặt hờ. Đất dốc ở Tây Bắc không dùng được tấm phẳng */
   contact(g: THREE.BufferGeometry, list: { x: number; y: number; z: number; r?: number; s?: number }[]) {
     const P = g.attributes.position; let x0 = 9, x1 = -9, z0 = 9, z1 = -9, n = 0; for (let i = 0; i < P.count; i++) if (P.getY(i) < 0.7) { n++; x0 = Math.min(x0, P.getX(i)); x1 = Math.max(x1, P.getX(i)); z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i)); } if (!n || (x1 - x0) * (z1 - z0) < 0.12) return;

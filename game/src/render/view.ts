@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { World } from './world.ts';
 import { makeKart, type KartView } from './animals.ts';
 import { Mesher, matte, glow } from './mesher.ts';
+import { lite } from './lod.ts';
 import { MODELS, SHOW, coco, duck, gift, mud, rice, star } from './items.ts';
 import { Actor, Spring, back, ease, hop } from './actor.ts';
 import { Feel, type Cue } from './feel.ts';
@@ -48,13 +49,14 @@ class Cam { cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1600); h = 0; y = 0; f
 /** Đồng bộ hình ảnh với trạng thái cuộc đua */
 export class View {
   race: Race; world: World; rn: THREE.WebGLRenderer; shades: KartShadows; karts: KartView[] = []; fx = new Particles(); cams = new Map<number, Cam>(); t = 0; spin: number[] = [];
-  boxes: THREE.InstancedMesh; pools: Record<'coco' | 'mud' | 'duck' | 'rice', THREE.InstancedMesh>; rings: { m: THREE.Mesh; t: number }[] = []; d = new THREE.Object3D(); bits = new Bits(); soft: Body[] = []; cast: Actor[] = []; pops: Pop[] = []; shown: Record<ItemId, THREE.InstancedMesh>; stars: THREE.InstancedMesh; fresh = new WeakMap<object, number>(); feel: Feel; cues: Cue[] = []; shells: { t: number; k: number; i: number }[] = [];
+  /** Hộp quà chia theo hàng trên đường để bỏ được hàng ngoài khung hình; `at` là chỗ của từng hộp trong hàng */
+  boxes: { m: THREE.InstancedMesh; c: THREE.Vector3; n: number }[] = []; at: { g: number; i: number }[] = []; gift: [THREE.BufferGeometry, THREE.BufferGeometry]; pools: Record<'coco' | 'mud' | 'duck' | 'rice', THREE.InstancedMesh>; rings: { m: THREE.Mesh; t: number }[] = []; d = new THREE.Object3D(); bits = new Bits(); soft: Body[] = []; cast: Actor[] = []; pops: Pop[] = []; shown: Record<ItemId, THREE.InstancedMesh>; stars: THREE.InstancedMesh; fresh = new WeakMap<object, number>(); feel: Feel; cues: Cue[] = []; shells: { t: number; k: number; i: number }[] = [];
   constructor(race: Race, rn: THREE.WebGLRenderer) {
     this.race = race; this.rn = rn; this.feel = new Feel(race); this.world = new World(race, rn); const s = this.world.scene; s.add(this.fx.mesh, this.bits.mesh);
     for (const k of race.karts) { const v = makeKart(k.e.char, k.e.kart); s.add(v.root, v.shadow); this.karts.push(v); this.spin.push(0); this.soft.push({ squash: new Spring(340, 15, 1), pitch: new Spring(110, 13), v: 0, rank: k.rank, shield: 0 }); this.cast.push(new Actor(v, k.id)); }
     this.shades = new KartShadows(this.karts.map((v) => v.root), this.world.sun);
     const im = (g: THREE.BufferGeometry, n: number, m: THREE.Material = matte) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; s.add(o); return o; };
-    this.boxes = im(gift(), Math.max(1, race.boxes.length)); this.pools = { coco: im(coco(), 24), mud: im(mud(), 40), duck: im(duck(), 60), rice: im(rice(), 60, glow) }; this.shown = Object.fromEntries(ITEM_IDS.map((id) => [id, im(MODELS[id](), 8)])) as Record<ItemId, THREE.InstancedMesh>; this.stars = im(star(), 32, glow);
+    { const g = gift(); this.gift = [g, lite(g, 0.11) ?? g]; for (const b of race.boxes) { let n = this.boxes.findIndex((q) => (q.c.x - b.x) ** 2 + (q.c.z - b.z) ** 2 < 196); if (n < 0) n = this.boxes.push({ m: null!, c: new THREE.Vector3(b.x, b.y + 1.25, b.z), n: 0 }) - 1; this.at.push({ g: n, i: this.boxes[n].n++ }); } for (const q of this.boxes) { q.m = im(g, q.n); q.m.count = q.n; q.m.frustumCulled = true; q.m.boundingSphere = new THREE.Sphere(q.c, 16); } } this.pools = { coco: im(coco(), 24), mud: im(mud(), 40), duck: im(duck(), 60), rice: im(rice(), 60, glow) }; this.shown = Object.fromEntries(ITEM_IDS.map((id) => [id, im(MODELS[id](), 8)])) as Record<ItemId, THREE.InstancedMesh>; this.stars = im(star(), 32, glow);
   }
   event(e: Ev) {
     const f = this.fx, c = this.cams.get(e.k), who = this.cast[e.k], pop = (id: ItemId, T: number, big = 1) => { if (this.pops.length < 24) this.pops.push({ id, k: e.k, t: 0, T, big }); };
@@ -100,14 +102,14 @@ export class View {
       const blink = k.safe > 0 && k.stun <= 0 && Math.floor(T * 14) % 2 === 0; v.tilt.visible = !blink;
       const fx = Math.sin(p.h), fz = Math.cos(p.h);
       if (k.drifting && !k.air && Math.random() < dt * 90) for (const q of [-1, 1]) this.fx.add(p.x - fx * 1 - fz * (v.bike ? 0.25 : 0.9) * q, p.y + 0.2, p.z - fz * 1 + fx * (v.bike ? 0.25 : 0.9) * q, 2.4, 3, TIER[k.tier], 0.17 + k.tier * 0.05, 0.35);
-      if (k.boost > 0) for (let n = 0; n < Math.ceil(dt * 90); n++) for (const q of [-1, 1]) this.fx.add(p.x - fx * 1.9 + fz * 0.36 * q, p.y + 0.6, p.z - fz * 1.9 - fx * 0.36 * q, 1.2, 0.6, Math.random() < 0.5 ? '#ffd84a' : '#ff6a2a', 0.34, 0.26, 0);
+      if (k.boost > 0) for (let n = Math.floor(dt * 75 + Math.random()); n > 0; n--) for (const q of [-1, 1]) this.fx.add(p.x - fx * 1.9 + fz * 0.36 * q, p.y + 0.6, p.z - fz * 1.9 - fx * 0.36 * q, 1.2, 0.6, Math.random() < 0.5 ? '#ffd84a' : '#ff6a2a', 0.29, 0.24, 0);
       if (k.mud > 0 && k.v > 6 && Math.random() < dt * 34) this.fx.add(p.x - fx * 1.3, p.y + 0.2, p.z - fz * 1.3, 2.6, 4, '#7a5632', 0.24, 0.5, 4.5);
       if (r.track && Math.abs(k.loc.d) > r.track.half + 0.3 && k.v > 8 && Math.random() < dt * 40) this.fx.add(p.x - fx, p.y + 0.2, p.z - fz, 2, 2.4, '#cdb98c', 0.4, 0.5, 2);
     });
     const D = this.d, put = (m: THREE.InstancedMesh, i: number, x: number, y: number, z: number, ry = 0, s = 1, rx = 0) => { D.position.set(x, y, z); D.rotation.set(rx, ry, 0, 'YXZ'); D.scale.setScalar(s); D.updateMatrix(); m.setMatrixAt(i, D.matrix); };
     const F = this.fx; let ns = 0; r.karts.forEach((k, i) => { if (k.stun <= 0) return; const o = this.karts[i].root.position; for (let j = 0; j < 4 && ns < 32; j++) { const w = T * 5 + j * 1.571; put(this.stars, ns++, o.x + Math.cos(w) * 1.05, o.y + 3.05 + this.karts[i].lift + Math.sin(w * 2) * 0.12, o.z + Math.sin(w) * 1.05, -w, 0.24 * Math.min(1, k.stun * 5)); } }); this.stars.count = ns; this.stars.instanceMatrix.needsUpdate = true;
     // Hộp quà: nảy ra khi hồi lại, lơ lửng xoay, quầng vàng thở nhẹ và lấp lánh
-    r.boxes.forEach((b, i) => { const on = b.cd > 0 ? (b.cd < 0.45 ? back(1 - b.cd / 0.45) : 0) : 1, y = b.y + 1.25 + Math.sin(T * 2.4 + i) * 0.16; put(this.boxes, i, b.x, y, b.z, T * 1.6 + i, Math.max(0.0001, on), Math.sin(T * 1.9 + i) * 0.09); if (on > 0.5 && F.halo.length < 70) F.halo.push([b.x, y, b.z, 2.1 + Math.sin(T * 3 + i) * 0.15, GOLD, 0.17]); if (on > 0.9 && Math.random() < dt * 1.1) F.add(b.x + Math.random() - 0.5, y - 0.4, b.z + Math.random() - 0.5, 0.7, 1.3, '#ffe9a0', 0.13, 0.8, 0); }); this.boxes.count = r.boxes.length; this.boxes.instanceMatrix.needsUpdate = true;
+    r.boxes.forEach((b, i) => { const on = b.cd > 0 ? (b.cd < 0.45 ? back(1 - b.cd / 0.45) : 0) : 1, y = b.y + 1.25 + Math.sin(T * 2.4 + i) * 0.16; put(this.boxes[this.at[i].g].m, this.at[i].i, b.x, y, b.z, T * 1.6 + i, Math.max(0.0001, on), Math.sin(T * 1.9 + i) * 0.09); if (on > 0.5 && F.halo.length < 70) F.halo.push([b.x, y, b.z, 2.1 + Math.sin(T * 3 + i) * 0.15, GOLD, 0.17]); if (on > 0.9 && Math.random() < dt * 1.1) F.add(b.x + Math.random() - 0.5, y - 0.4, b.z + Math.random() - 0.5, 0.7, 1.3, '#ffe9a0', 0.13, 0.8, 0); }); for (const q of this.boxes) q.m.instanceMatrix.needsUpdate = true;
     const pl = this.pools; pl.coco.count = Math.min(24, r.coconuts.length); r.coconuts.slice(0, 24).forEach((c, i) => { put(pl.coco, i, c.x, c.y + 0.75, c.z, c.h, 1, T * 22); if (Math.random() < dt * 45) F.add(c.x, c.y - 0.4, c.z, 1.2, 1.4, '#cdb98c', 0.32, 0.5, 2); }); pl.mud.count = Math.min(40, r.muds.length); r.muds.slice(0, 40).forEach((m, i) => { const b = this.fresh.get(m) ?? (this.fresh.set(m, T), T), u = (T - b) / 0.45, w = u < 3 ? Math.sin(u * 7) * Math.exp(-u * 1.6) * 0.14 : Math.sin(T * 2 + i) * 0.012; D.position.set(m.x, m.y + 0.04, m.z); D.rotation.set(0, i * 1.7, 0); const z = Math.max(0.05, back(u)); D.scale.set(z * (1 + w), 1 + w * 2, z * (1 - w)); D.updateMatrix(); pl.mud.setMatrixAt(i, D.matrix); });
     // Vịt lạch bạch: lắc người theo từng bước
     let n = 0; for (const f of r.ducks) for (let i = 0; i < DUCKS_N && n < 60; i++) { const p = r.duckPos(f, i), dir = Math.cos(f.t * 0.75 - i * 0.28) > 0 ? 1 : -1, w = T * 11 + i * 1.3; D.position.set(p.x, f.y + Math.abs(Math.sin(w)) * 0.13, p.z); D.rotation.set(Math.sin(w * 2) * 0.05, Math.atan2(f.rx * dir, f.rz * dir) + Math.sin(w) * 0.1, Math.sin(w) * 0.2, 'YXZ'); D.scale.setScalar(1.15 * Math.min(1, f.t * 4, (9 - f.t) * 3 + 0.01)); D.updateMatrix(); pl.duck.setMatrixAt(n++, D.matrix); } pl.duck.count = n;
@@ -119,7 +121,7 @@ export class View {
   }
   /** Sương mù và độ tối hầm riêng cho từng ô màn hình */
   mood(id: number, px: number) {
-    const c = this.cams.get(id); if (!c) return; this.world.mood(c.mist, c.dark); this.world.cull(c.cam.position, this.rn.shadowMap.needsUpdate, px > 750 ? 1 : 0.8);
+    const c = this.cams.get(id); if (!c) return; this.world.mood(c.mist, c.dark); this.world.cull(c.cam.position, this.rn.shadowMap.needsUpdate, px > 750 ? 1 : 0.8, px); for (const b of this.boxes) b.m.geometry = this.gift[+(b.c.distanceTo(c.cam.position) > 16 + px * 0.022)];
     /* Xe bám đuôi lọt vào giữa camera và xe mình thì ẩn trong ô này, không thì nó che hết đường */
     const q = c.cam.position, me = this.karts[id].root.position, dx = me.x - q.x, dz = me.z - q.z, l = Math.hypot(dx, dz) || 1;
     this.karts.forEach((v, i) => { const o = v.root.position, x = o.x - q.x, z = o.z - q.z, f = (x * dx + z * dz) / l, d = Math.abs(x * dz - z * dx) / l; v.root.visible = i === id || f < -3 || f > l - 2.2 || d > 2.8;
@@ -132,7 +134,7 @@ export class View {
     const t = this.race.track, c = this.introCam, W = this.world, shot = t ? Math.min(2, Math.floor(u * 3)) : 2, k = t ? u * 3 - shot : u, F = t && FLY[t.def.theme]; c.aspect = aspect; c.fov = 55; let mist = 0, dark = 0;
     if (t && F && shot < 2) { const [f, hi, yaw] = F[shot], s = f * t.len + k * 26, p = t.atS(s), q = t.atS(s + 22); c.position.set(p.x, p.y + hi + k * 1.2, p.z); c.lookAt(q.x, (p.y + q.y) / 2 + hi * 0.62, q.z); c.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, -yaw * (1.25 - k * 0.5)); const i = Math.round((s / t.len) * t.n) % t.n; mist = W.mist[i] * 0.6; dark = W.dark[i]; }
     else { let x = 0, z = 0, y = 0; for (const o of this.race.karts) { x += o.x / this.race.karts.length; z += o.z / this.race.karts.length; y += o.y / this.race.karts.length; } const h = this.race.karts[0].h, e = k * k * (3 - 2 * k), a = h + (t ? 0.5 - e * 0.75 : k * 1.5), D = t ? 17 - e * 3 : 34 - e * 6; c.position.set(x + Math.sin(a) * D, y + (t ? 2.4 + e * 1.6 : 9), z + Math.cos(a) * D); c.lookAt(x, y + 1.1, z); }
-    c.updateProjectionMatrix(); return { cam: c, pre: () => { W.mood(mist, dark); W.cull(c.position, this.rn.shadowMap.needsUpdate); for (const v of this.karts) { v.root.visible = v.ribbon.visible = true; v.rim.visible = !v.bike; for (const m of v.furs) { m.visible = shot === 2; m.geometry = m.userData.fur[1]; } } } };
+    c.updateProjectionMatrix(); return { cam: c, pre: () => { W.mood(mist, dark); W.cull(c.position, this.rn.shadowMap.needsUpdate, 1, 1400); for (const b of this.boxes) b.m.geometry = this.gift[+(b.c.distanceTo(c.position) > 45)]; for (const v of this.karts) { v.root.visible = v.ribbon.visible = true; v.rim.visible = !v.bike; for (const m of v.furs) { m.visible = shot === 2; m.geometry = m.userData.fur[1]; } } } };
   }
   /** Nghiêng máy quay khi vào cua, tắt được nếu người chơi bị chóng mặt */
   tilt = true; /** Ít chuyển động: không rung, không giãn góc nhìn khi tăng tốc */ calm = false;
@@ -146,5 +148,5 @@ export class View {
     /* tăng tốc: máy quay tụt lại một chút rồi bám kịp; vào cua: nhìn trước vào trong cua */ c.far += (on * (k.boost > 0 && !k.finished ? 0.75 : 0) - c.far) * damp(3.5, dt); c.lead += (on * (k.finished ? 0 : k.steer * 0.1 + k.drifting * 0.05) - c.lead) * damp(3, dt); dist += c.far; const lh = h - c.lead * (look ? 0 : 1);
     q.position.set(p.x - Math.sin(h) * dist + kx + Math.sin(T * 41) * j, c.y + hi + dip + Math.sin(T * 53 + 1.7) * j, p.z - Math.cos(h) * dist + kz + Math.sin(T * 47 + 4.1) * j); const near = c.fin > 0 ? 5 * (1 - clamp((c.fin - 0.35) / 1.5, 0, 1)) : 5; q.lookAt(p.x + Math.sin(lh) * near + kx * 0.4, c.y + 1.5 + dip * 0.35, p.z + Math.cos(lh) * near + kz * 0.4); c.roll += ((this.tilt && !k.finished ? k.steer * 0.022 + k.drifting * 0.04 : 0) * clamp(k.v / 20, 0, 1) - c.roll) * damp(4, dt); q.rotateZ(c.roll); q.fov = base + c.fov + zoom; q.aspect = aspect; q.updateProjectionMatrix(); return q;
   }
-  dispose() { this.world.dispose(); this.shades.dispose(); for (const m of [this.boxes, ...Object.values(this.pools), ...Object.values(this.shown), this.stars, this.fx.mesh, this.bits.mesh]) { m.geometry.dispose(); m.dispose(); } }
+  dispose() { this.world.dispose(); this.shades.dispose(); this.gift[1].dispose(); for (const m of [...this.boxes.map((q) => q.m), ...Object.values(this.pools), ...Object.values(this.shown), this.stars, this.fx.mesh, this.bits.mesh]) { m.geometry.dispose(); m.dispose(); } }
 }

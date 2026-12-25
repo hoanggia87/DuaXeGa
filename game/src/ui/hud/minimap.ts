@@ -3,7 +3,7 @@ import { asset } from '../../net.ts';
 export interface Dot { x: number; z: number; color: string; char: string; human: boolean; me: boolean }
 export interface MapShape { path: [number, number][]; box: [number, number, number, number] }
 const faces = new Map<string, HTMLImageElement>();
-function face(id: string) { let f = faces.get(id); if (!f) { f = new Image(); f.src = asset(`chars/${id}.png`); faces.set(id, f); } return f; }
+function face(id: string) { let f = faces.get(id); if (!f) { f = new Image(); f.src = asset(`chars/${id}.webp`); faces.set(id, f); } return f; }
 
 export function drawMap(canvas: HTMLCanvasElement, m: MapShape, dots: Dot[]) {
   const g = canvas.getContext('2d')!, S = canvas.width, [a, b, c, d] = m.box, k = (S * 0.84) / Math.max(b - a, d - c), X = (x: number) => S / 2 - (x - (a + b) / 2) * k, Y = (z: number) => S / 2 - (z - (c + d) / 2) * k;

@@ -4,7 +4,7 @@ import { Icon, type IconName } from './icons.tsx';
 import { act } from './store.ts';
 
 export const vars = (v: Record<string, string | number>) => v as CSSProperties;
-export const Pic = ({ dir, id }: { dir: 'chars' | 'karts' | 'items' | 'tracks'; id: string }) => <img src={asset(`${dir}/${id}.${dir === 'tracks' ? 'jpg' : 'png'}`)} alt="" draggable={false} />;
+export const Pic = ({ dir, id }: { dir: 'chars' | 'karts' | 'items' | 'tracks'; id: string }) => <img src={asset(`${dir}/${id}.webp`)} alt="" draggable={false} />;
 
 interface ButtonProps { children?: ReactNode; icon?: IconName; look?: 'gold' | 'cream' | 'night' | 'red'; size?: 's' | 'm' | 'l' | 'xl'; onClick(): void; disabled?: boolean; first?: boolean; label?: string; className?: string; sound?: 'ok' | 'back' }
 /** Nút nổi: đủ trạng thái thường, rê chuột, đang bấm, đang chọn bằng phím và khoá */

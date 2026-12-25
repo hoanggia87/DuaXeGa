@@ -40,7 +40,7 @@ Về nhất được 3 sao, nhì 2, ba 1; sao, kỷ lục và giải đấu đan
 
 Năm đường đua: Sài Gòn, Chợ Bến Thành, Phố Cổ Hội An, Miền Tây, Đèo Tây Bắc. Sửa cảnh đường đua xong thì chạy `node tools/tracks.mjs` để chụp lại ảnh thẻ chọn đường.
 
-`node tools/bench.mjs 4` đo thời gian vẽ của card đồ họa (đóng các bài thử khác trước khi đo).
+`node tools/bench.mjs 4` đo thời gian vẽ của card đồ họa (đóng các bài thử khác trước khi đo). `tools/profile.mjs` soi vật nào tốn nhất, `tools/robust.mjs <thư mục ảnh>` thử độ bền, `tools/sound.mjs` đo tín hiệu âm thanh, `tools/art.mjs <thư mục ảnh>` chụp cố định góc để so trước và sau khi sửa hình.
 
 Âm thanh, nhạc, nhân vật và đường đua đều làm riêng cho game này. Thư viện: three.js, React, PeerJS, ws, qrcode (MIT), font Baloo 2 (OFL), xem `game/public/licenses.txt`.
 

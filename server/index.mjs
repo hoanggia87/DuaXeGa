@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 
 const PORT = Number(process.env.PORT ?? 4910), DIST = resolve(import.meta.dirname, '../dist'), MAX = 4;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' };
 export function lanIp() {
   const all = Object.entries(networkInterfaces()).flatMap(([n, l]) => l.filter((a) => a.family === 'IPv4' && !a.internal).map((a) => ({ n, ip: a.address })));
   const score = (a) => (/^en\d/.test(a.n) ? 0 : 2) + (/^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(a.ip) ? 0 : 1);
