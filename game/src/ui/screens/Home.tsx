@@ -27,7 +27,7 @@ export function Home() {
       <nav>
         <Button look="gold" size="xl" icon="play" first onClick={act.play}>Chơi</Button>
         {CUPS.map((c) => { const s = p.saves[c.id]; return s && <Button key={c.id} size="l" icon="trophy" className="cont" onClick={() => act.continueCup(c.id)}>Đua tiếp giải {c.name}<small>Chặng {s.next + 1}/{c.tracks.length} · {c.tracks[s.next].name}</small></Button>; })}
-        <div className="pair"><Button size="l" icon="map" onClick={act.tracks}>Đường đua</Button><Button size="l" icon="gear" onClick={() => act.settings(true)}>Cài đặt</Button></div>
+        <div className="pair trio"><Button size="l" icon="help" onClick={() => act.guide(true)}>Cách chơi</Button><Button size="l" icon="map" onClick={act.tracks}>Đường đua</Button><Button size="l" icon="gear" onClick={() => act.settings(true)}>Cài đặt</Button></div>
       </nav>
       {p.races > 0 && <div className="tally" aria-label="Thành tích"><span><Icon name="star" /><b>{stars}</b>/{max} sao</span><span><Icon name="flag" /><b>{p.wins}</b> lần về nhất</span>{p.cups > 0 && <span><Icon name="trophy" /><b>{p.cups}</b> cúp</span>}</div>}
     </div>

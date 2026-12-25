@@ -9,6 +9,6 @@ export const Pause = () => <Layer className="veil" label="Tạm dừng" modal>
   <div className="sheet pause"><Comb /><h2>Tạm dừng</h2>
     <Button look="gold" size="xl" icon="play" first onClick={act.resume}>Chơi tiếp</Button>
     <Button size="l" icon="replay" onClick={act.restart}>Đua lại</Button>
-    <Button size="l" icon="gear" onClick={() => act.settings(true)}>Cài đặt</Button>
+    <div className="pair"><Button size="l" icon="help" onClick={() => act.guide(true)}>Cách chơi</Button><Button size="l" icon="gear" onClick={() => act.settings(true)}>Cài đặt</Button></div>
     <div className="pair"><Button size="l" icon="map" onClick={act.lobby}>Đổi đường</Button><Button size="l" icon="home" sound="back" onClick={act.home}>Màn chính</Button></div>
   </div></Layer>;

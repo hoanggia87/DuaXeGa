@@ -12,6 +12,7 @@ import { Setup } from './screens/Setup.tsx';
 import { Intro, Loading, Pause } from './screens/Race.tsx';
 import { Results } from './screens/Results.tsx';
 import { Settings } from './screens/Settings.tsx';
+import { Guide } from './screens/Guide.tsx';
 
 function Lobby() {
   const at = useUi((s) => s.at), players = useUi((s) => s.players);
@@ -29,6 +30,7 @@ function App() {
     <Presence show={phase === 'pause'}><Pause /></Presence>
     {loading && <Loading info={loading} />}
     <Presence show={dialog === 'settings'}><Settings /></Presence>
+    <Presence show={dialog === 'guide'}><Guide /></Presence>
     {curtain > 0 && <div className="curtain" key={curtain} aria-hidden="true" />}
   </>;
 }

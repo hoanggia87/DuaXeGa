@@ -208,7 +208,7 @@ function next() { if (cup && cup.i < stages().length - 1) { cup.i++; startRace()
 
 // ---------- Kết quả ----------
 let podium: { char: CharId; color: string }[] = [], losers: { char: CharId; kart: KartId }[] = [], shown = 0, tipAt = Math.floor(Math.random() * 4);
-const TIPS = ['Giữ drift đến khi tia lửa đổi màu rồi mới thả, xe sẽ phóng xa hơn.', 'Bám sát sau xe khác để núp gió, xe bạn sẽ nhanh lên.', 'Giữ lại một món đồ để đỡ đòn ở vòng cuối.', 'Chạy qua các ô tăng tốc, đừng bỏ sót ô nào.'];
+const TIPS = ['Giữ drift đến khi tia lửa đổi màu rồi mới thả, xe sẽ phóng xa hơn.', 'Bám sát sau xe khác để núp gió, xe bạn sẽ nhanh lên.', 'Có Nón Lá thì để dành, bật lên lúc sắp trúng đòn là đỡ được.', 'Chạy qua các ô tăng tốc, đừng bỏ sót ô nào.'];
 const PLACE = ['Về nhất!', 'Về nhì!', 'Về thứ ba!'];
 /** Khen riêng từng người khi cả nhà cùng chơi, cộng số liệu của người chơi khi chơi một mình */
 function facts(humans: Kart[]): Result['facts'] {
@@ -249,7 +249,7 @@ Object.assign(act, {
   nextTrack() { if (cfg.mode === 'rice') cfg.mode = 'quick'; else cfg.track = TRACKS[(TRACKS.findIndex((t) => t.id === cfg.track) + 1) % TRACKS.length].id; saveCfg(); startRace(); },
   set(patch: Partial<Settings>) { Object.assign(settings, patch); saveSettings(); if (patch.quality) applyQuality(); if ('tilt' in patch || 'calm' in patch) applyView(); if ('music' in patch || 'sfx' in patch || 'muted' in patch) applySound(); sync(); },
   fullscreen() { if (canFullscreen) void (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen()).catch(() => {}); },
-  settings: (open) => ui.set({ dialog: open ? 'settings' : null }), sting: (kind, n) => snd.sting(kind, n), tick: (kind) => { if (kind === 'hover') return snd.tap(0.045); snd.unlock(); if (kind === 'move') snd.tap(); else snd.blip(kind === 'ok'); },
+  settings: (open) => ui.set({ dialog: open ? 'settings' : null }), guide: (open) => { ui.set({ dialog: open ? 'guide' : null }); if (open) stat('guide_open', { from: phase }); }, sting: (kind, n) => snd.sting(kind, n), tick: (kind) => { if (kind === 'hover') return snd.tap(0.045); snd.unlock(); if (kind === 'move') snd.tap(); else snd.blip(kind === 'ok'); },
 } satisfies typeof act);
 
 // ---------- HUD ----------
