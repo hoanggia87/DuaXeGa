@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Mesher, matte, glow } from './mesher.ts';
-import { Leaves, Sprites, leafMat, grassMat, grassGeo, waterNormal, speckle, rim, wind } from './soft.ts';
+import { Leaves, Sprites, leafMat, grassMat, grassGeo, waterNormal, speckle, wind } from './soft.ts';
 import { ARENA, type Race } from '../sim/race.ts';
 import { Rng, clamp } from '../sim/math.ts';
 import type { Track, Theme } from '../sim/track.ts';
 import { hAt, nearest, RIVER } from './terrain.ts';
 import { PLACES } from './places.ts';
+import { shared } from './materials.ts';
 
 interface Look { top: string; mid: string; fog: string; sun: string; sunI: number; sky: string; gnd: string; hemi: number; dir: [number, number, number]; near: number; far: number; ground: string; ground2: string; shoulder: string; road: string; curb: [string, string]; exposure: number }
 const LOOKS: Record<Theme | 'arena', Look> = {
@@ -19,7 +19,7 @@ const LOOKS: Record<Theme | 'arena', Look> = {
 };
 /** Tô ruộng bậc thang theo độ cao thật của từng điểm ảnh: mặt ruộng vàng/xanh, vách cỏ sẫm, mép bờ sáng */
 function paddies(m: THREE.MeshStandardMaterial) {
-  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwP=(modelMatrix*vec4(position,1.)).xyz;');
+  m.onBeforeCompile = (s) => { shared(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwP=(modelMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 wP;').replace('#include <color_fragment>', `
     { float q=wP.y/1.3,k=floor(q),u=q-k,plot=floor((wP.x+wP.z*.6+k*17.)/26.),h=fract(sin(k*12.9898+plot*78.233)*43758.5453);
       vec3 gold=vec3(.86,.60,.10),lime=vec3(.42,.62,.12),deep=vec3(.13,.36,.10),c=h<.5?mix(gold,vec3(.95,.74,.22),h*2.):h<.8?lime:mix(lime,gold,.45);
@@ -45,6 +45,15 @@ function roadTex(theme: Theme, l: Look, half: number, limit: number) {
     for (let i = 0; i < 4; i++) { g.fillStyle = l.curb[i % 2]; g.fillRect(e - 9, (i * H) / 4, 18, H / 4); g.fillRect(W - e - 9, (i * H) / 4, 18, H / 4); }
   });
 }
+/** Gờ mặt đường tách khỏi màu sơn: trước đây vạch sơn trắng đỏ cũng bị coi là gờ nên lóa nắng */
+function roadBump(theme: Theme) {
+  const r = new Rng(23), t = canvas(512, 256, (g) => { g.fillStyle = '#888'; g.fillRect(0, 0, 512, 256); for (let i = 0; i < 2600; i++) { const v = r.range(90, 175) | 0, s = r.range(1, 4); g.fillStyle = `rgba(${v},${v},${v},.5)`; g.fillRect(r.range(0, 508), r.range(0, 252), s, s); }
+    if (theme === 'benthanh') { g.fillStyle = '#444'; for (let i = 0; i < 512; i += 32) g.fillRect(i - 1, 0, 2, 256); for (let i = 0; i < 256; i += 32) g.fillRect(0, i - 1, 512, 2); }
+    if (theme === 'hoian') { g.fillStyle = '#3c3c3c'; g.fillRect(0, 0, 512, 256); for (let y = 0; y < 256; y += 32) for (let x = -(y % 64) / 2; x < 512; x += 34) { const v = r.range(125, 175) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.roundRect(x + 2, y + 2, 30, 28, 7); g.fill(); } }
+    if (theme === 'mientay') for (const x of [0.36, 0.64]) { g.fillStyle = 'rgba(50,50,50,.45)'; g.fillRect(512 * x - 14, 0, 28, 256); } }); t.colorSpace = THREE.NoColorSpace; return t;
+}
+const PATCH = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const contactMat = (() => { const t = canvas(128, 128, (g) => { const d = g.createImageData(128, 128), e = (u: number) => { const k = clamp((1 - Math.abs(u)) / 0.42, 0, 1); return k * k * (3 - 2 * k); }; for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const i = (y * 128 + x) * 4; d.data[i] = 28; d.data[i + 1] = 24; d.data[i + 2] = 52; d.data[i + 3] = 150 * e(x / 63.5 - 1) * e(y / 63.5 - 1); } g.putImageData(d, 0, 0); }); return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); })();
 export class World {
   group = new THREE.Group(); scene = new THREE.Scene(); look: Look; anim: ((t: number) => void)[] = []; sun: THREE.DirectionalLight; mini: { path: [number, number][]; box: [number, number, number, number] };
   geos: THREE.BufferGeometry[] = []; tex: THREE.Texture[] = [];
@@ -52,14 +61,14 @@ export class World {
   /** Theo từng mét đường: mức sương mù và mức tối trong hầm, 0–1 */
   mist: Float32Array; dark: Float32Array; th: Theme | 'arena';
   constructor(race: Race, rn: THREE.WebGLRenderer) {
-    const t = race.track, theme = t ? t.def.theme : 'arena', l = (this.look = LOOKS[theme]), s = this.scene; this.th = theme; s.add(this.group);
+    const t = race.track, theme = t ? t.def.theme : 'arena'; this.floor = theme === 'saigon' ? -0.3 : theme === 'benthanh' ? -0.15 : -99; const l = (this.look = LOOKS[theme]), s = this.scene; this.th = theme; s.add(this.group);
     this.mist = new Float32Array(t?.n ?? 1); this.dark = new Float32Array(t?.n ?? 1); if (t) for (const [a, b] of t.def.fog ?? []) for (let i = 0; i < t.n; i++) this.mist[i] = Math.max(this.mist[i], clamp(Math.min(i / t.n - a, b - i / t.n) * 40, 0, 1));
     s.fog = new THREE.Fog(l.fog, l.near, l.far); s.background = new THREE.Color(l.fog);
     let bx = [-70, 70, -70, 70] as [number, number, number, number];
     if (t) { bx = [1e9, -1e9, 1e9, -1e9]; for (const p of t.samples) bx = [Math.min(bx[0], p.x), Math.max(bx[1], p.x), Math.min(bx[2], p.z), Math.max(bx[3], p.z)]; }
     this.mini = { path: t ? t.samples.filter((_, i) => i % 5 === 0).map((p) => [p.x, p.z]) : [], box: bx };
     const cx = (bx[0] + bx[1]) / 2, cz = (bx[2] + bx[3]) / 2, R = Math.max(bx[1] - bx[0], bx[3] - bx[2]) / 2 + 40;
-    s.add((this.hemi = new THREE.HemisphereLight(l.sky, l.gnd, l.hemi * 0.62)));
+    s.add((this.hemi = new THREE.HemisphereLight(l.sky, l.gnd, l.hemi * 0.74)));
     const sun = (this.sun = new THREE.DirectionalLight(l.sun, l.sunI)); sun.position.set(cx + l.dir[0], l.dir[1], cz + l.dir[2]).add(new THREE.Vector3(l.dir[0], l.dir[1], l.dir[2])); sun.target.position.set(cx, 0, cz); s.add(sun, sun.target);
     sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); const sc = sun.shadow.camera; sc.left = -R * 1.15; sc.right = R * 1.15; sc.top = R * 1.15; sc.bottom = -R * 1.15; sc.near = 10; sc.far = 700; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.5;
     this.sky(l, cx, cz, theme === 'hoian');
@@ -75,7 +84,16 @@ export class World {
     const cells = new Map<string, typeof list>(); for (const p of list) { const k = `${Math.floor(p.x / 70)},${Math.floor(p.z / 70)}`; (cells.get(k) ?? cells.set(k, []).get(k)!).push(p); }
     const d = new THREE.Object3D(); this.geos.push(g);
     for (const c of cells.values()) { const o = new THREE.InstancedMesh(g, m, c.length); c.forEach((p, i) => { d.position.set(p.x, p.y, p.z); d.rotation.y = p.r ?? 0; d.scale.setScalar(p.s ?? 1); d.updateMatrix(); o.setMatrixAt(i, d.matrix); }); o.castShadow = cast; o.receiveShadow = true; o.computeBoundingSphere(); this.group.add(o); }
+    if (cast && this.th !== 'taybac') this.contact(g, list);
   }
+  contacts: THREE.InstancedMesh[] = [];
+  /** Quầng tối mềm dưới chân nhà, cây, sạp hàng: thiếu nó thì đồ vật trông như đặt hờ. Đất dốc ở Tây Bắc không dùng được tấm phẳng */
+  contact(g: THREE.BufferGeometry, list: { x: number; y: number; z: number; r?: number; s?: number }[]) {
+    const P = g.attributes.position; let x0 = 9, x1 = -9, z0 = 9, z1 = -9, n = 0; for (let i = 0; i < P.count; i++) if (P.getY(i) < 0.7) { n++; x0 = Math.min(x0, P.getX(i)); x1 = Math.max(x1, P.getX(i)); z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i)); } if (!n || (x1 - x0) * (z1 - z0) < 0.12) return;
+    const e = Math.min(1.6, 0.5 + Math.max(x1 - x0, z1 - z0) * 0.14), o = new THREE.InstancedMesh(PATCH, contactMat, list.length), d = new THREE.Object3D(), q = new THREE.Vector3(); d.rotation.order = 'YXZ';
+    list.forEach((p, i) => { const s = p.s ?? 1, r = p.r ?? 0; q.set((x0 + x1) / 2, 0, (z0 + z1) / 2).multiplyScalar(s).applyAxisAngle(THREE.Object3D.DEFAULT_UP, r); d.position.set(p.x + q.x, Math.max(p.y, this.floor) + 0.05, p.z + q.z); d.rotation.set(0, r, 0); d.scale.set((x1 - x0) * s + e * 2, 1, (z1 - z0) * s + e * 2); d.updateMatrix(); o.setMatrixAt(i, d.matrix); }); o.renderOrder = 1; o.computeBoundingSphere(); this.group.add(o);
+  }
+  floor = -99;
   sky(l: Look, cx: number, cz: number, night: boolean) {
     const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new THREE.Color(l.top) }, b: { value: new THREE.Color(l.mid) }, c: { value: new THREE.Color(l.fog) }, sd: { value: new THREE.Vector3(...l.dir).normalize() }, n: { value: night ? 1 : 0 }, mi: this.skyU },
       vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -101,8 +119,8 @@ export class World {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
   }
   road(t: Track, l: Look) {
-    const tx = roadTex(t.def.theme, l, t.half, t.limit); this.tex.push(tx);
-    this.mesh(this.ribbon(t, -t.limit - 0.6, t.limit + 0.6, 0.02, 0.02, 8), new THREE.MeshStandardMaterial({ map: tx, bumpMap: tx, bumpScale: t.def.theme === 'mientay' ? 1.2 : 2.4, roughness: t.def.theme === 'hoian' ? 0.42 : 0.86, side: THREE.DoubleSide }), false);
+    const tx = roadTex(t.def.theme, l, t.half, t.limit), bp = roadBump(t.def.theme); this.tex.push(tx, bp);
+    this.mesh(this.ribbon(t, -t.limit - 0.6, t.limit + 0.6, 0.02, 0.02, 8), new THREE.MeshStandardMaterial({ map: tx, bumpMap: bp, bumpScale: t.def.theme === 'mientay' ? 1.6 : 2.2, roughness: t.def.theme === 'hoian' ? 0.42 : 0.86, side: THREE.DoubleSide }), false);
     const st = canvas(16, 64, (g) => { g.fillStyle = l.curb[0]; g.fillRect(0, 0, 16, 64); g.fillStyle = l.curb[1]; g.fillRect(0, 0, 16, 32); }); this.tex.push(st);
     if (t.def.theme !== 'mientay') for (const s of [-1, 1]) for (const y of t.def.theme === 'benthanh' ? [0.3] : [0.35, 0.95]) this.mesh(this.ribbon(t, s * (t.limit + 0.35), s * (t.limit + 0.38), y, y + 0.3, 4), new THREE.MeshStandardMaterial({ map: st, side: THREE.DoubleSide, roughness: 0.8 }), false);
   }
@@ -139,7 +157,7 @@ export class World {
   }
   /** Đặt không khí cho một ô màn hình ngay trước khi vẽ */
   mood(mist: number, dark: number) {
-    const l = this.look, f = this.scene.fog as THREE.Fog; f.color.set(l.fog).lerp(MIST, mist).lerp(CAVE, dark); f.near = l.near + (2 - l.near) * mist; f.far = l.far + (46 - l.far) * mist; this.hemi.intensity = l.hemi * 0.62 * (1 - dark * 0.25); this.sun.intensity = l.sunI * (1 - mist * 0.55); this.scene.environmentIntensity = this.envI * (1 - dark * 0.3); this.skyU.value = mist; for (const m of this.far) m.opacity = 1 - mist;
+    const l = this.look, f = this.scene.fog as THREE.Fog; f.color.set(l.fog).lerp(MIST, mist).lerp(CAVE, dark); f.near = l.near + (2 - l.near) * mist; f.far = l.far + (46 - l.far) * mist; this.hemi.intensity = l.hemi * 0.74 * (1 - dark * 0.25); this.sun.intensity = l.sunI * (1 - mist * 0.55); this.scene.environmentIntensity = this.envI * (1 - dark * 0.3); this.skyU.value = mist; for (const m of this.far) m.opacity = 1 - mist;
   }
   gate(t: Track) {
     const p = t.samples[0], m = new Mesher(), w = t.limit + 0.8; for (const s of [-1, 1]) { m.cyl('#b9793f', [s * w, 3.6, 0], 0.42, 0.5, 7.2); m.ball('#f4b942', [s * w, 7.5, 0], 0.65); } m.rbox('#d8432b', [0, 6.6, 0], [w * 2 + 1.6, 1.9, 0.5], 0.2);
@@ -181,9 +199,8 @@ export class World {
     const r = new Rng(21), trees: { x: number; y: number; z: number; s: number }[] = []; for (let i = 0; i < 90; i++) { const a = r.range(0, 6.283), D = r.range(70, 160); trees.push({ x: Math.sin(a) * D, y: -0.3, z: Math.cos(a) * D, s: r.range(0.9, 1.6) }); } m.cyl('#7a5a3a', [0, 1.6, 0], 0.3, 0.45, 3.4, undefined, 7); const L = new Leaves(9); for (const [x, y, z, s] of [[0, 4.9, 0, 2.5], [1.6, 4, 0.6, 1.7], [-1.5, 4.2, -0.5, 1.8]]) L.puff([x, y, z], [s, s * 0.85, s], Math.round(s * 26), 1, '#3f7f2e', '#b0dc5c'); this.tree(m.build(), L.build(), trees); const gr = []; for (let i = 0; i < 6000; i++) { const a = r.range(0, 6.283), D = ARENA.R + 3 + r.next() ** 2 * 40; gr.push({ x: Math.sin(a) * D, y: -0.3, z: Math.cos(a) * D, r: a, s: r.range(0.8, 1.6) }); } this.inst(grassGeo('#6a9c35', '#cbe06a', 0.9), gr, grassMat, false); const st = []; for (const [x, z, R] of ARENA.obs) for (let i = 0; i < R * 16; i++) { const a = r.range(0, 6.283), u = r.range(0, 0.92); st.push({ x: x + Math.sin(a) * R * (1 - u) * 1.01, y: u * R * 1.9, z: z + Math.cos(a) * R * (1 - u) * 1.01, r: r.range(0, 6.28), s: r.range(0.5, 0.9) }); } this.inst(grassGeo('#c08a28', '#ffe58a', 1, 9, 0.6), st, grassMat, false); this.balloons([-60, 60, -60, 60], r);
   }
   tick(q: number) { wind.value = q; this.anim.forEach((f) => f(q)); }
-  dispose() { this.env.dispose(); this.sprites.forEach((x) => { x.mesh.geometry.dispose(); x.mesh.dispose(); }); this.geos.forEach((g) => g.dispose()); this.tex.forEach((t) => t.dispose()); this.sun.shadow.map?.dispose(); this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m && m !== matte && m !== glow && m !== leafMat && m !== grassMat && !KEEP.has(m as THREE.Material) && !Array.isArray(m)) m.dispose(); }); }
+  dispose() { this.env.dispose(); this.sprites.forEach((x) => { x.mesh.geometry.dispose(); x.mesh.dispose(); }); this.geos.forEach((g) => g.dispose()); this.tex.forEach((t) => t.dispose()); this.sun.shadow.map?.dispose(); this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m && m !== matte && m !== glow && m !== leafMat && m !== grassMat && m !== contactMat && !KEEP.has(m as THREE.Material) && !Array.isArray(m)) m.dispose(); }); }
 }
-void mergeGeometries; void rim;
 import { paint } from './mesher.ts';
 import { furMat } from './soft.ts';
 const KEEP = new Set<THREE.Material>([paint, furMat]);

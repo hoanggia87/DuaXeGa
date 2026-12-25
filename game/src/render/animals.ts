@@ -18,7 +18,7 @@ function dab(m: Mesher, c: string, x: number, y: number, s: P2, o: { t?: number;
 }
 /** Mắt to long lanh. Dựng quanh y = 0 để chớp được bằng cách ép dẹt */
 function eyes(M: Mesher, iris = '#7a4a2a', x = 0.27, y = 0.43, s = 1, lift = 0) {
-  const m = new Mesher(); eyeOf.set(M, { g: m, y }); const d = (c: string, a: number, b: number, w: number, h: number, up: number, both = true) => dab(m, c, a, b, [w * s, h * s], { up: up + lift, both, y0: y });
+  const m = new Mesher(); m.kind = 'gloss'; eyeOf.set(M, { g: m, y }); const d = (c: string, a: number, b: number, w: number, h: number, up: number, both = true) => dab(m, c, a, b, [w * s, h * s], { up: up + lift, both, y0: y });
   d('#fffaf2', x, y, 0.15, 0.185, 0.012); d(INK, x, y - 0.005, 0.127, 0.163, 0.034); d(iris, x, y - 0.06 * s, 0.09, 0.08, 0.056);
   for (const q of [-1, 1]) { d('#ffffff', q * x + 0.04 * s, y + 0.065 * s, 0.048, 0.058, 0.08, false); d('#ffffff', q * x - 0.045 * s, y - 0.07 * s, 0.024, 0.026, 0.085, false); }
 }
@@ -91,7 +91,7 @@ const RIG: Partial<Record<KartId, Rig>> = {
 };
 /** 16 kiểu xe: ô tô dùng chung gầm, ghế, vô lăng; mô tô dùng chung càng và ghi đông */
 function kartGeo(id: KartId) {
-  const m = new Mesher(), K = '#2b2d35', HP = Math.PI / 2, bike = RIG[id]?.bike; if (!bike) m.rbox(K, [0, 0.26, 0], [1.6, 0.16, 2.3], 0.07);
+  const m = new Mesher(); m.ao = true; const K = '#2b2d35', HP = Math.PI / 2, bike = RIG[id]?.bike; if (!bike) m.rbox(K, [0, 0.26, 0], [1.6, 0.16, 2.3], 0.07);
   const seat = (c: string) => m.rbox(c, [0, 0.82, -0.66], [0.95, 0.85, 0.2], 0.1, [-0.15, 0, 0]), lamp = (x: number, y: number, z: number, r = 0.13) => m.pair('#fff3b0', [x, y, z], [r, r, r * 0.6]), pipe = (c: string, x = 0.36, y = 0.56) => m.pair(c, [x, y, -1.36], [0.13, 0.5, 0.13], [HP, 0, 0], unitCyl);
   const fork = (c: string) => { m.pair(c, [0.17, 0.79, 0.8], [0.045, 0.98, 0.045], [-0.85, 0, 0], unitCyl); m.cyl(c, [0, 1.1, 0.42], 0.04, 0.04, 0.8, [0, 0, HP]); m.pair(K, [0.42, 1.1, 0.4], [0.06, 0.2, 0.06], [0, 0, HP], unitCyl); m.pair(K, [0.15, 0.42, -0.6], [0.04, 0.9, 0.04], [HP, 0, 0], unitCyl); m.rbox(K, [0, 0.36, 0.2], [0.7, 0.07, 0.14], 0.03); }, lampOne = (y: number, z: number) => { m.cyl('#dfe4ea', [0, y, z], 0.15, 0.12, 0.14, [HP, 0, 0]); m.ball('#fff3b0', [0, y, z + 0.07], [0.13, 0.13, 0.06]); }, mud = (c: string) => { m.add(new THREE.CylinderGeometry(0.56, 0.56, 0.26, 16, 1, false, -0.9, 1.9).rotateZ(HP), c, { p: [0, 0.48, -1.0], r: [-0.3, 0, 0] }); };
   if (!bike) m.cyl(K, [0, 0.9, 0.52], 0.04, 0.04, 0.5, [-0.9, 0, 0]); if (!bike) m.torus('#17181d', [0, 1.05, 0.36], 0.23, 0.05, [-0.6, 0, 0]);
@@ -131,7 +131,7 @@ function kartGeo(id: KartId) {
   if (bike) m.ball('#e33b3b', [0, 0.72, -1.05], [0.1, 0.07, 0.06]); else m.pair('#e33b3b', [0.55, 0.5, -1.2], [0.1, 0.08, 0.05]); return m.build();
 }
 function bodyGeo(id: CharId) {
-  const m = new Mesher(), [b, belly, scarf] = BODY[id]; m.fur = FUR[id] * 0.8;
+  const m = new Mesher(), [b, belly, scarf] = BODY[id]; m.kind = 'plain'; m.ao = true; m.fur = FUR[id] * 0.8;
   if (id === 'ran') { // Thân cuộn vòng, chóp đuôi giữ tay lái
     for (const [y, R] of [[0.68, 0.36], [0.92, 0.27]]) { m.torus(b, [0, y, -0.18], R, 0.17, [Math.PI / 2, 0, 0]); m.torus('#5fae35', [0, y + 0.1, -0.18], R, 0.09, [Math.PI / 2, 0, 0]); } m.cyl(b, [0, 1.18, -0.16], 0.2, 0.26, 0.5, undefined, 18); m.ball(belly, [0, 1.12, 0.0], [0.15, 0.26, 0.1]); m.pair(b, [0.36, 1.0, 0.1], [0.09, 0.09, 0.34], [0.15, -0.4, 0]); m.pair('#b6e87a', [0.24, 1.06, 0.38], 0.1);
   } else { m.ball(b, [0, 0.98, -0.2], [0.42, 0.46, 0.37]); m.ball(belly, [0, 0.94, 0.0], [0.31, 0.37, 0.22]); m.pair(b, [0.41, 1.08, 0.08], [0.13, 0.14, 0.34], [0.25, -0.45, 0]); m.pair(id === 'ho' || id === 'cho' || id === 'meo' ? '#fff8ee' : id === 'trau' || id === 'ngua' ? '#5a4348' : belly, [0.24, 1.08, 0.36], 0.125); }
@@ -146,20 +146,22 @@ function bodyGeo(id: CharId) {
 const wheel = (() => { const m = new Mesher(); m.cyl('#23242b', [0, 0, 0], 0.4, 0.4, 0.38, [0, 0, Math.PI / 2], 18); m.cyl('#f2f2ee', [0, 0, 0], 0.21, 0.21, 0.4, [0, 0, Math.PI / 2], 10); for (let i = 0; i < 4; i++) m.box('#8b8f9a', [0, Math.cos(i * 1.571) * 0.12, Math.sin(i * 1.571) * 0.12], [0.42, 0.07, 0.07]); return m.build(); })();
 const hatGeo = (() => { const m = new Mesher(); m.cone('#f3e2ae', [0, 0, 0], 2.1, 1.3, undefined, 28, '#d9b566'); m.torus('#c9a052', [0, -0.62, 0], 2.05, 0.05, [Math.PI / 2, 0, 0]); return m.build(); })();
 const eyeY = new Map<string, number>();
-const cache = new Map<string, THREE.BufferGeometry>();
+const cache = new Map<string, THREE.BufferGeometry>(), furs = new Map<string, THREE.BufferGeometry[]>();
+const fur = (k: string, src: THREE.BufferGeometry) => { let l = furs.get(k); if (!l) furs.set(k, (l = furry(src))); const o = new THREE.Mesh(l[0], furMat); o.userData.fur = l; return o; };
 const geo = (k: string, f: () => THREE.BufferGeometry) => { let g = cache.get(k); if (!g) cache.set(k, (g = f())); return g; };
-export interface KartView { bike: boolean; lift: number; chassis: THREE.Mesh; feet: THREE.Mesh; eyes: THREE.Mesh; root: THREE.Group; tilt: THREE.Group; head: THREE.Mesh; body: THREE.Mesh; wheels: THREE.Mesh[]; hat: THREE.Mesh; shadow: THREE.Mesh }
-const shadowTex = (() => { if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 4, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,.62)'); r.addColorStop(0.6, 'rgba(0,0,0,.4)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+export interface KartView { furs: THREE.Mesh[]; bike: boolean; lift: number; chassis: THREE.Mesh; feet: THREE.Mesh; eyes: THREE.Mesh; root: THREE.Group; tilt: THREE.Group; head: THREE.Mesh; body: THREE.Mesh; wheels: THREE.Mesh[]; hat: THREE.Mesh; shadow: THREE.Mesh }
+const shadowTex = (() => { if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 4, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(0.6, 'rgba(0,0,0,.3)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 export function makeKart(id: CharId, kart: KartId = 'guoc'): KartView {
   const root = new THREE.Group(), tilt = new THREE.Group(); root.add(tilt);
   const chassis = new THREE.Mesh(geo('k' + kart, () => kartGeo(kart)), paint), feet = new THREE.Mesh(geo('t' + id, () => { const m = new Mesher(), [b, c] = BODY[id]; if (id === 'ran') return m.torus(b, [0, 0.48, -0.18], 0.4, 0.16, [Math.PI / 2, 0, 0]).build(); m.pair(b, [0.24, 0.55, 0.12], [0.18, 0.17, 0.2]); m.pair(id === 'ga' ? '#f07f1c' : id === 'trau' || id === 'ngua' ? '#5a4348' : c, [0.26, 0.46, 0.26], [0.18, 0.11, 0.27]); return m.build(); }), matte); tilt.add(chassis, feet); const rig = RIG[kart] ?? CAR, bike = !!rig.bike, lift = rig.lift ?? 0; feet.visible = bike; if (bike) feet.scale.x = 1.45; chassis.position.y = lift;
-  const body = new THREE.Mesh(geo('b' + id, () => bodyGeo(id)), matte), head = new THREE.Mesh(geo('h' + id, () => { const m = new Mesher(); m.fur = FUR[id]; HEAD[id](m); const e = eyeOf.get(m)!; eyeY.set(id, e.y); cache.set('e' + id, e.g.build()); return m.build(); }), matte), eyes = new THREE.Mesh(cache.get('e' + id)!, paint);
-  eyes.position.y = eyeY.get(id)!; head.add(eyes); if (FUR[id]) { head.add(new THREE.Mesh(geo('fh' + id, () => furry(head.geometry)), furMat)); body.add(new THREE.Mesh(geo('fb' + id, () => furry(body.geometry)), furMat)); }
+  const body = new THREE.Mesh(geo('b' + id, () => bodyGeo(id)), matte), head = new THREE.Mesh(geo('h' + id, () => { const m = new Mesher(); m.kind = 'plain'; m.ao = true; m.fur = FUR[id]; HEAD[id](m); const e = eyeOf.get(m)!; eyeY.set(id, e.y); cache.set('e' + id, e.g.build()); return m.build(); }), matte), eyes = new THREE.Mesh(cache.get('e' + id)!, paint);
+  eyes.position.y = eyeY.get(id)!; head.add(eyes); if (FUR[id]) { head.add(fur('h' + id, head.geometry)); body.add(fur('b' + id, body.geometry)); }
   body.position.y = lift; head.position.set(0, 1.4 + lift, -0.12); head.scale.setScalar(1.2); tilt.add(body, head);
   const wheels = [0, 1, 2, 3].map((i) => { const [wx, zf, zr, rf, rr, wd] = rig.w, x = i % 2 ? -wx : wx, z = i < 2 ? zf : zr, R = i < 2 ? rf : rr; const w = new THREE.Mesh(wheel, matte); w.position.set(x, 0.4 * R, z); w.scale.set(wd, R, R); w.rotation.order = 'YXZ'; tilt.add(w); return w; });
   const hat = new THREE.Mesh(hatGeo, matte); hat.position.y = 3.1; hat.visible = false; root.add(hat);
   const shadow = new THREE.Mesh(plane, shadowMat); shadow.scale.set(bike ? 1.7 : 2.9 + lift, 1, 4); shadow.renderOrder = 1;
-  return { bike, lift, chassis, feet, eyes, root, tilt, head, body, wheels, hat, shadow };
+  const furs = [head, body].flatMap((o) => o.children.filter((c) => c.userData.fur)) as THREE.Mesh[]; root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.receiveShadow = true; }); eyes.userData.noCast = true;
+  return { furs, bike, lift, chassis, feet, eyes, root, tilt, head, body, wheels, hat, shadow };
 }

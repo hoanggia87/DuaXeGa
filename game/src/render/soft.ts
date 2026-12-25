@@ -5,18 +5,14 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Rng } from '../sim/math.ts';
+import { shared } from './materials.ts';
 
 /** Đồng hồ gió dùng chung cho cỏ, lá và mặt nước */
 export const wind = { value: 0 };
 const canvas = (n: number, f: (g: CanvasRenderingContext2D) => void, srgb = true) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d')!); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
 
-/** Viền sáng dịu ở rìa vật thể, giúp hình khối bớt phẳng */
-export function rim<T extends THREE.MeshStandardMaterial>(m: T, k = 0.35, color = '#fff1d8'): T {
-  m.onBeforeCompile = (s) => { s.uniforms.rimC = { value: new THREE.Color(color).multiplyScalar(k) }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rimC;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat rm=1.-saturate(dot(normalize(vViewPosition),normal));totalEmissiveRadiance+=diffuseColor.rgb*rimC*rm*rm*rm*(.55+.45*normal.y)*2.;'); };
-  m.customProgramCacheKey = () => 'rim'; return m;
-}
 const SWAY = 'vec3 wp=(modelMatrix*vec4(0.,0.,0.,1.)).xyz;\n#ifdef USE_INSTANCING\nwp=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;\n#endif\n';
-function sway(m: THREE.Material, code: string, key: string) { m.onBeforeCompile = (s) => { s.uniforms.uT = wind; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SWAY + code); if (m.side === THREE.DoubleSide) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);'); }; m.customProgramCacheKey = () => key; }
+function sway(m: THREE.Material, code: string, key: string) { m.onBeforeCompile = (s) => { shared(s); s.uniforms.uT = wind; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SWAY + code); if (m.side === THREE.DoubleSide) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);'); }; m.customProgramCacheKey = () => key; }
 
 const leafTex = canvas(256, (g) => {
   const r = new Rng(17); for (let i = 0; i < 46; i++) { const a = r.range(0, 6.283), d = r.range(0, 88), x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, L = r.range(24, 38), v = Math.round(r.range(185, 255)); g.save(); g.translate(x, y); g.rotate(a + r.range(-0.9, 0.9)); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(-L * 0.5, 0); g.quadraticCurveTo(0, -L * 0.42, L * 0.6, 0); g.quadraticCurveTo(0, L * 0.42, -L * 0.5, 0); g.fill(); g.strokeStyle = 'rgba(90,90,90,.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-L * 0.4, 0); g.lineTo(L * 0.5, 0); g.stroke(); g.restore(); }
@@ -48,11 +44,16 @@ export function grassGeo(base: string, tip: string, h = 1, blades = 9, spread = 
 }
 
 /** Lông mềm: vẽ nhiều lớp vỏ mỏng xếp chồng, càng ra ngoài càng thưa */
-const SHELLS = 9;
-export function furry(src: THREE.BufferGeometry) { const g = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(src.attributes)) g.setAttribute(k, src.attributes[k]); g.instanceCount = SHELLS; g.setAttribute('shell', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: SHELLS }, (_, i) => (i + 1) / SHELLS)), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 2); return g; }
+export const SHELLS = [9, 6, 3];
+/** Chỉ giữ phần da có lông, bỏ mắt mũi râu; ba mức dày mỏng theo khoảng cách */
+export function furry(src: THREE.BufferGeometry) {
+  const F = src.attributes.fur, I = src.index!, at = new Map<number, number>(), from: number[] = [], out: number[] = []; for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (!t.some((v) => F.getX(v) > 0)) continue; for (const v of t) { let k = at.get(v); if (k === undefined) { at.set(v, (k = from.length)); from.push(v); } out.push(k); } }
+  const A: Record<string, THREE.BufferAttribute> = {}; for (const k of ['position', 'normal', 'color', 'fur']) { const a = src.attributes[k], n = a.itemSize, d = new Float32Array(from.length * n); from.forEach((v, i) => { for (let c = 0; c < n; c++) d[i * n + c] = a.array[v * n + c]; }); A[k] = new THREE.BufferAttribute(d, n); }
+  return SHELLS.map((N) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(out); for (const k in A) g.setAttribute(k, A[k]); g.instanceCount = N; g.setAttribute('shell', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: N }, (_, i) => (i + 1) / N)), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 2); return g; });
+}
 export const furMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
 furMat.onBeforeCompile = (s) => {
-  s.uniforms.uT = wind; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shell;attribute float fur;varying vec3 vO;varying float vS;varying float vF;uniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;vS=shell;vF=fur;transformed+=normal*fur*shell;transformed.y-=fur*shell*shell*.45;transformed.z-=fur*shell*shell*.35;transformed.x+=sin(uT*7.+position.y*6.)*fur*shell*shell*.12;');
+  shared(s); s.uniforms.uT = wind; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float shell;attribute float fur;varying vec3 vO;varying float vS;varying float vF;uniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;vS=shell;vF=fur;transformed+=normal*fur*shell;transformed.y-=fur*shell*shell*.45;transformed.z-=fur*shell*shell*.35;transformed.x+=sin(uT*7.+position.y*6.)*fur*shell*shell*.12;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;varying float vS;varying float vF;float hh(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}').replace('#include <color_fragment>', '#include <color_fragment>\nif(vF<.004)discard;vec3 fp=vO*36.+vec3(sin(vO.y*23.+vO.z*17.),sin(vO.z*21.+vO.x*19.),sin(vO.x*25.+vO.y*15.))*.8;float rn=hh(floor(fp));float dd=length(fract(fp)-.5);if(dd>.78*(1.-vS*(.45+.55*rn)))discard;diffuseColor.rgb*=mix(.72,1.16,vS)*(.9+.2*rn);')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat rm=1.-saturate(dot(normalize(vViewPosition),normal));totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.93,.82)*rm*rm*.55;');
 }; furMat.customProgramCacheKey = () => 'fur';
@@ -63,7 +64,7 @@ export class Sprites {
   constructor(max: number, glowing: boolean) {
     const g = new THREE.PlaneGeometry(2, 2); this.a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.col = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.a.setUsage(THREE.DynamicDrawUsage); this.col.setUsage(THREE.DynamicDrawUsage); g.setAttribute('ps', this.a); g.setAttribute('pc', this.col);
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: 'attribute vec4 ps;attribute vec4 pc;varying vec2 u;varying vec4 c;void main(){u=position.xy;c=pc;vec4 p=viewMatrix*vec4(ps.xyz,1.);p.xy+=position.xy*ps.w;gl_Position=projectionMatrix*p;}',
+      vertexShader: `attribute vec4 ps;attribute vec4 pc;varying vec2 u;varying vec4 c;void main(){u=position.xy;c=pc;vec4 p=viewMatrix*vec4(ps.xyz,1.);c*=${glowing ? 'smoothstep(1.5,7.5,-p.z)' : '1.'};p.xy+=position.xy*ps.w;gl_Position=projectionMatrix*p;}`,
       fragmentShader: `varying vec2 u;varying vec4 c;void main(){float d=length(u);if(d>1.)discard;float a=${glowing ? 'pow(1.-d,1.4)' : 'smoothstep(1.,.25,d)'}*abs(c.a);gl_FragColor=vec4(c.rgb*a,c.a<0.?a*.15:a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
     this.mesh = new THREE.InstancedMesh(g, m, max); this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.renderOrder = 5;
   }
@@ -86,7 +87,10 @@ void main(){vec3 c=texture2D(tDiffuse,u).rgb;if(bad3(c)){vec2 p=1.5/vec2(texture
 /** Vẽ mọi ô màn hình vào một khung HDR rồi thêm quầng sáng một lần duy nhất */
 export class Post {
   c: EffectComposer; shots = new Shots(); bloom: UnrealBloomPass;
-  constructor(r: THREE.WebGLRenderer) { this.c = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.55, 0.92); this.c.addPass(this.shots); this.c.addPass(new ShaderPass(CLEAN)); this.c.addPass(this.bloom); this.c.addPass(new OutputPass()); }
+  constructor(r: THREE.WebGLRenderer) { this.c = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples: 4, resolveDepthBuffer: false }));
+    /* Chỉ tấm vẽ cảnh (số 2) cần khử răng cưa và độ sâu; tấm hậu kỳ mà cũng có thì tốn thêm gần 1/4 thời gian vẽ */ this.c.renderTarget1.samples = 0; this.c.renderTarget1.depthBuffer = false; this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.55, 1.2); this.c.addPass(this.shots); this.c.addPass(new ShaderPass(CLEAN)); this.c.addPass(this.bloom); this.c.addPass(new OutputPass()); }
   size(w: number, h: number, pr: number) { this.c.setPixelRatio(pr); this.c.setSize(w, h); this.bloom.setSize((w * pr) / 2, (h * pr) / 2); }
+  set samples(n: number) { const t = this.c.renderTarget2; if (t.samples !== n) { t.samples = n; t.dispose(); } }
+  get samples() { return this.c.renderTarget2.samples; }
   render(l: Shot[]) { this.shots.list = l; this.c.render(); }
 }

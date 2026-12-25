@@ -3,6 +3,7 @@ import { World } from './world.ts';
 import { makeKart, type KartView } from './animals.ts';
 import { Mesher, matte, glow, BALL } from './mesher.ts';
 import { Sprites } from './soft.ts';
+import { KartShadows } from './materials.ts';
 import { DUCKS_N, type Ev, type Kart, type Race } from '../sim/race.ts';
 import { clamp, damp, lerp, wrapAngle } from '../sim/math.ts';
 
@@ -25,11 +26,12 @@ export const TIER = ['#ffffff', '#6fd3ff', '#ffb02e', '#ff5fd0'];
 class Cam { cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1600); h = 0; y = 0; fov = 0; shake = 0; mist = 0; dark = 0; init = false; }
 /** Đồng bộ hình ảnh với trạng thái cuộc đua */
 export class View {
-  race: Race; world: World; karts: KartView[] = []; fx = new Particles(); cams = new Map<number, Cam>(); t = 0; spin: number[] = [];
+  race: Race; world: World; rn: THREE.WebGLRenderer; shades: KartShadows; karts: KartView[] = []; fx = new Particles(); cams = new Map<number, Cam>(); t = 0; spin: number[] = [];
   boxes: THREE.InstancedMesh; pools: Record<'coco' | 'mud' | 'duck' | 'rice', THREE.InstancedMesh>; rings: { m: THREE.Mesh; t: number }[] = []; d = new THREE.Object3D();
   constructor(race: Race, rn: THREE.WebGLRenderer) {
-    this.race = race; this.world = new World(race, rn); const s = this.world.scene; s.add(this.fx.mesh);
+    this.race = race; this.rn = rn; this.world = new World(race, rn); const s = this.world.scene; s.add(this.fx.mesh);
     for (const k of race.karts) { const v = makeKart(k.e.char, k.e.kart); s.add(v.root, v.shadow); this.karts.push(v); this.spin.push(0); }
+    this.shades = new KartShadows(this.karts.map((v) => v.root), this.world.sun);
     const im = (g: THREE.BufferGeometry, n: number, m: THREE.Material = matte) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; s.add(o); return o; };
     this.boxes = im(boxGeo, Math.max(1, race.boxes.length)); this.pools = { coco: im(cocoGeo, 24), mud: im(mudGeo, 40), duck: im(duckGeo, 60), rice: im(riceGeo, 60, glow) };
   }
@@ -68,14 +70,15 @@ export class View {
     const pl = this.pools; pl.coco.count = Math.min(24, r.coconuts.length); r.coconuts.slice(0, 24).forEach((c, i) => put(pl.coco, i, c.x, c.y + 0.75, c.z, c.h, 1, T * 22)); pl.mud.count = Math.min(40, r.muds.length); r.muds.slice(0, 40).forEach((m, i) => put(pl.mud, i, m.x, m.y + 0.04, m.z, i, Math.min(1, m.t * 5 + 0.1)));
     let n = 0; for (const f of r.ducks) for (let i = 0; i < DUCKS_N && n < 60; i++) { const p = r.duckPos(f, i), dir = Math.cos(f.t * 0.75 - i * 0.28) > 0 ? 1 : -1; put(pl.duck, n++, p.x, f.y + Math.abs(Math.sin(T * 9 + i)) * 0.22, p.z, Math.atan2(f.rx * dir, f.rz * dir), 1.15 * Math.min(1, f.t * 4, (9 - f.t) * 3 + 0.01)); } pl.duck.count = n;
     pl.rice.count = Math.min(60, r.rices.length); r.rices.slice(0, 60).forEach((q, i) => put(pl.rice, i, q.x, 0.5 + Math.sin(T * 3 + i) * 0.15 + (q.t < 0 ? -q.t * 4 : 0), q.z, T * 2 + i, 1.3)); for (const m of Object.values(pl)) m.instanceMatrix.needsUpdate = true;
-    this.rings = this.rings.filter((o) => { o.t += dt * 2.2; o.m.scale.setScalar(1 + o.t * 16); (o.m.material as THREE.MeshBasicMaterial).opacity = 1 - o.t; if (o.t >= 1) { this.world.scene.remove(o.m); o.m.geometry.dispose(); return false; } return true; }); this.fx.step(dt);
+    this.rings = this.rings.filter((o) => { o.t += dt * 2.2; o.m.scale.setScalar(1 + o.t * 16); (o.m.material as THREE.MeshBasicMaterial).opacity = 1 - o.t; if (o.t >= 1) { this.world.scene.remove(o.m); o.m.geometry.dispose(); return false; } return true; }); this.fx.step(dt); this.shades.render(this.rn);
   }
   /** Sương mù và độ tối hầm riêng cho từng ô màn hình */
-  mood(id: number) {
+  mood(id: number, px: number) {
     const c = this.cams.get(id); if (!c) return; this.world.mood(c.mist, c.dark);
     /* Xe bám đuôi lọt vào giữa camera và xe mình thì ẩn trong ô này, không thì nó che hết đường */
     const q = c.cam.position, me = this.karts[id].root.position, dx = me.x - q.x, dz = me.z - q.z, l = Math.hypot(dx, dz) || 1;
-    this.karts.forEach((v, i) => { const o = v.root.position, x = o.x - q.x, z = o.z - q.z, f = (x * dx + z * dz) / l, d = Math.abs(x * dz - z * dx) / l; v.root.visible = i === id || f < -3 || f > l - 2.2 || d > 2.8; });
+    this.karts.forEach((v, i) => { const o = v.root.position, x = o.x - q.x, z = o.z - q.z, f = (x * dx + z * dz) / l, d = Math.abs(x * dz - z * dx) / l; v.root.visible = i === id || f < -3 || f > l - 2.2 || d > 2.8;
+      /* Lông thưa dần theo cỡ cái đầu trên màn hình (điểm ảnh) */ const s = (1.6 * px) / (Math.hypot(x, z) * 2 * Math.tan((c.cam.fov * Math.PI) / 360)), n = s > 190 ? 0 : s > 90 ? 1 : s > 34 ? 2 : 3; for (const m of v.furs) { m.visible = n < 3; if (n < 3) m.geometry = m.userData.fur[n]; } });
   }
   camera(id: number, aspect: number, dt: number, a: number) {
     let c = this.cams.get(id); if (!c) this.cams.set(id, (c = new Cam())); const k = this.race.karts[id], p = this.pose(k, a), look = k.inp.look && k.e.human && !k.auto && !k.finished ? Math.PI : 0;
@@ -84,6 +87,6 @@ export class View {
     const base = aspect > 2.4 ? 44 : aspect < 1.1 ? 70 : 58; c.fov += ((k.boost > 0 ? 11 : 0) + clamp(k.v / k.max, 0, 1) * 4 - c.fov) * damp(5, dt); c.shake *= 1 - damp(6, dt); const q = c.cam, j = c.shake * 0.35;
     q.position.set(p.x - Math.sin(h) * dist + (Math.random() - 0.5) * j, c.y + hi + (Math.random() - 0.5) * j, p.z - Math.cos(h) * dist); q.lookAt(p.x + Math.sin(h) * 5, c.y + 1.5, p.z + Math.cos(h) * 5); q.fov = base + c.fov; q.aspect = aspect; q.updateProjectionMatrix(); return q;
   }
-  dispose() { this.world.dispose(); this.fx.mesh.dispose(); }
+  dispose() { this.world.dispose(); this.shades.dispose(); this.fx.mesh.dispose(); }
 }
 void BALL;
