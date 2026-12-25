@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct PubPlayer: Decodable, Equatable { let s: Int; let name: String; let char: String; let kart: String; let step: Int; let ready: Bool; let conn: Bool }
-struct Cfg: Decodable, Equatable { var mode = "quick", track = "lang", diff = "normal" }
+struct Cfg: Decodable, Equatable { var mode = "quick", track = "saigon", diff = "normal" }
 struct PubState: Decodable, Equatable { let phase: String; let host: Int; let cfg: Cfg; let players: [PubPlayer]; let more: Bool }
 struct Hud: Equatable { var item = "", count = 0, rank = 0, lap = "" }
 

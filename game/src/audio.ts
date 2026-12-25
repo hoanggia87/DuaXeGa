@@ -4,9 +4,9 @@ import type { Ev, Kart } from './sim/race.ts';
 const PENTA = [0, 2, 4, 7, 9], MINOR = [0, 3, 5, 7, 10];
 interface Song { bpm: number; root: number; scale: number[]; seed: number; chords: number[]; lead: OscillatorType }
 const SONGS: Record<string, Song> = {
-  menu: { bpm: 104, root: 60, scale: PENTA, seed: 31, chords: [0, -3, 5, 7], lead: 'triangle' }, lang: { bpm: 138, root: 62, scale: PENTA, seed: 8, chords: [0, 5, -3, 7], lead: 'triangle' },
-  cho: { bpm: 146, root: 65, scale: PENTA, seed: 19, chords: [0, 7, 5, 0], lead: 'square' }, pho: { bpm: 132, root: 57, scale: MINOR, seed: 42, chords: [0, 3, -2, 5], lead: 'triangle' },
-  deo: { bpm: 152, root: 59, scale: MINOR, seed: 77, chords: [0, -4, 3, -2], lead: 'sawtooth' }, arena: { bpm: 160, root: 64, scale: PENTA, seed: 55, chords: [0, 0, 5, 7], lead: 'square' },
+  menu: { bpm: 104, root: 60, scale: PENTA, seed: 31, chords: [0, -3, 5, 7], lead: 'triangle' }, mientay: { bpm: 138, root: 62, scale: PENTA, seed: 8, chords: [0, 5, -3, 7], lead: 'triangle' },
+  benthanh: { bpm: 146, root: 65, scale: PENTA, seed: 19, chords: [0, 7, 5, 0], lead: 'square' }, hoian: { bpm: 132, root: 57, scale: MINOR, seed: 42, chords: [0, 3, -2, 5], lead: 'triangle' },
+  saigon: { bpm: 150, root: 62, scale: PENTA, seed: 64, chords: [0, 5, 7, -3], lead: 'square' }, taybac: { bpm: 152, root: 59, scale: MINOR, seed: 77, chords: [0, -4, 3, -2], lead: 'sawtooth' }, arena: { bpm: 160, root: 64, scale: PENTA, seed: 55, chords: [0, 0, 5, 7], lead: 'square' },
 };
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 export class Audio {

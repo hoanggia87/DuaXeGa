@@ -1,5 +1,5 @@
 import { clamp, wrapAngle } from './math.ts';
-export type Theme = 'lang' | 'cho' | 'pho' | 'deo';
+export type Theme = 'saigon' | 'benthanh' | 'hoian' | 'mientay' | 'taybac';
 export interface TrackDef {
   id: string; name: string; desc: string; theme: Theme;
   /** Điểm điều khiển [x, z, cao] */
@@ -7,6 +7,8 @@ export interface TrackDef {
   half: number; shoulder: number;
   /** Vị trí theo tỉ lệ vòng đua 0–1 */
   boxes: number[]; pads: [number, number][]; jumps: number[];
+  /** Các đoạn sương mù dày */
+  fog?: [number, number][];
 }
 export interface Sample { x: number; y: number; z: number; tx: number; tz: number; rx: number; rz: number; h: number; curv: number }
 export interface Loc { i: number; s: number; d: number }
@@ -63,18 +65,25 @@ export class Track {
     return a.y + (b.y - a.y) * Math.min(1, Math.abs(f));
   }
 }
+/** Tim sông Hoài uốn nhẹ; đường chạy dọc hai bờ */
+export const hoai = (x: number) => 12 * Math.sin(x / 42);
+const bank = (xs: number[], o: number): [number, number, number][] => xs.map((x) => [x, hoai(x) + o, 0.6]);
 export const TRACKS: TrackDef[] = [
-  { id: 'lang', name: 'Làng Quê', desc: 'Ruộng lúa, bờ tre và những đống rơm vàng', theme: 'lang', half: 7.5, shoulder: 4.5,
-    pts: [[0, -20, 0], [2, 30, 1], [-10, 75, 3], [-48, 98, 4], [-90, 82, 3], [-96, 40, 1], [-66, 8, 0], [-68, -28, 0], [-104, -52, 1], [-110, -95, 2], [-76, -128, 2], [-26, -118, 1], [0, -74, 0]],
-    boxes: [0.14, 0.4, 0.62, 0.86], pads: [[0.08, 0], [0.5, 3], [0.74, -3]], jumps: [0.33] },
-  { id: 'cho', name: 'Chợ Nổi', desc: 'Cầu gỗ bắc qua sông, ghe trái cây hai bên', theme: 'cho', half: 7, shoulder: 3,
-    pts: [[84, -10, 1], [88, 42, 1], [60, 82, 2], [16, 84, 3], [-12, 54, 2], [-46, 42, 1], [-78, 70, 1], [-116, 56, 2], [-122, 8, 2], [-92, -32, 1], [-44, -28, 1], [-14, -56, 2], [-10, -98, 3], [30, -124, 2], [74, -102, 1], [84, -56, 1]],
-    boxes: [0.12, 0.36, 0.6, 0.82], pads: [[0.05, 0], [0.46, 0], [0.68, 2.5]], jumps: [0.54, 0.9] },
-  { id: 'pho', name: 'Phố Cổ Đêm Hội', desc: 'Khu phố rằm rực rỡ đèn ông sao', theme: 'pho', half: 6.8, shoulder: 2.4,
-    pts: [[0, 0, 0], [50, -2, 0], [98, 4, 0], [120, 36, 1], [98, 68, 2], [58, 74, 2], [38, 102, 2], [50, 138, 1], [28, 170, 0], [-18, 176, 0], [-60, 160, 0], [-72, 122, 1], [-54, 90, 2], [-62, 56, 1], [-80, 24, 0], [-46, -2, 0]],
-    boxes: [0.1, 0.34, 0.56, 0.8], pads: [[0.06, 2], [0.44, 0], [0.66, -2]], jumps: [0.6] },
-  { id: 'deo', name: 'Đèo Mây', desc: 'Leo đèo giữa ruộng bậc thang và biển mây', theme: 'deo', half: 7, shoulder: 3.2,
-    pts: [[0, -108, 0], [52, -104, 1], [96, -78, 4], [88, -36, 7], [46, -14, 9], [50, 24, 12], [96, 46, 15], [100, 92, 18], [58, 118, 20], [12, 98, 21], [-14, 58, 19], [-52, 62, 16], [-88, 98, 14], [-126, 74, 12], [-118, 24, 9], [-72, 0, 7], [-74, -44, 5], [-116, -76, 3], [-94, -120, 1], [-46, -112, 0]],
-    boxes: [0.13, 0.36, 0.58, 0.83], pads: [[0.04, 0], [0.27, 0], [0.7, 2]], jumps: [0.5, 0.76] },
+  // Nguyễn Huệ → bến Bạch Đằng → cầu Ba Son → Thủ Thiêm → hầm chui dưới sông → cầu vượt → về Nguyễn Huệ
+  { id: 'saigon', name: 'Sài Gòn', desc: 'Phố đi bộ Nguyễn Huệ, cầu Ba Son, hầm Thủ Thiêm và metro chạy trên đầu', theme: 'saigon', half: 8, shoulder: 2.4,
+    pts: [[-30, 0, 0], [2, 0, 0], [28, 5, 0], [45, 26, 0.6], [49, 54, 2.4], [54, 82, 5.5], [74, 104, 9], [102, 110, 11], [130, 104, 9.5], [152, 84, 6], [162, 52, 2], [164, 16, 0], [162, -22, 0], [157, -54, -2.6], [139, -80, -7.4], [108, -92, -11.5], [76, -92, -11.5], [44, -88, -7.2], [14, -88, -2], [-18, -92, 0], [-52, -94, 0.6], [-86, -84, 3.4], [-108, -56, 5], [-104, -24, 2.6], [-76, -3, 0.2]],
+    boxes: [0.09, 0.3, 0.46, 0.66, 0.86], pads: [[0.05, 0], [0.24, 0], [0.42, 2.5], [0.62, -2]], jumps: [0.36] },
+  { id: 'benthanh', name: 'Chợ Bến Thành', desc: 'Lạng lách giữa sạp đồ khô, quần áo, hàng ăn trong lòng chợ', theme: 'benthanh', half: 6.8, shoulder: 1.6,
+    pts: [[84, -121, 0], [54, -123, 0], [24, -112, 0], [4, -84, 0], [0, -52, 0], [-17, -26, 0], [-50, -19, 0], [-82, -8, 0], [-91, 20, 0], [-72, 46, 0], [-38, 49, 0], [-5, 45, 0], [24, 33, 0], [41, 5, 0], [60, -23, 0], [91, -31, 0], [124, -24, 0], [150, -40, 0], [157, -72, 0], [142, -104, 0], [114, -118, 0]],
+    boxes: [0.16, 0.36, 0.56, 0.8], pads: [[0.05, 0], [0.28, 0], [0.5, 2], [0.78, 0]], jumps: [0.92] },
+  { id: 'hoian', name: 'Phố Cổ Hội An', desc: 'Một bên sông Hoài, một bên nhà cổ, đèn lồng giăng kín lối', theme: 'hoian', half: 6.6, shoulder: 2,
+    pts: [...bank([-16, 16, 48, 80, 112], 34), [140, 23, 1.8], [152, -1, 3.2], [140, -27, 1.8], ...bank([112, 80, 48, 16, -16, -48, -80, -112], -34), [-140, -25, 1.8], [-152, 0, 3.2], [-140, 25, 1.8], ...bank([-112, -80, -48], 34)],
+    boxes: [0.12, 0.34, 0.6, 0.84], pads: [[0.06, 2], [0.42, 0], [0.68, -2]], jumps: [0.55] },
+  { id: 'mientay', name: 'Miền Tây', desc: 'Đồng lúa chín vàng ươm, hàng thốt nốt và những con kênh', theme: 'mientay', half: 7.5, shoulder: 4,
+    pts: [[104, -26, 0], [106, 8, 0], [94, 46, 0], [62, 72, 0.4], [24, 70, 1], [-8, 62, 2.6], [-40, 72, 0.8], [-76, 92, 0], [-114, 80, 0], [-126, 42, 0], [-102, 12, 0], [-66, 2, 0], [-52, -26, 0], [-74, -56, 0], [-110, -78, 0], [-106, -116, 0], [-68, -130, 0.2], [-34, -118, 1], [-8, -106, 2.6], [20, -104, 0.8], [52, -110, 0], [84, -96, 0], [101, -62, 0]],
+    boxes: [0.12, 0.34, 0.58, 0.82], pads: [[0.05, 0], [0.4, 3], [0.7, -3], [0.9, 0]], jumps: [0.24, 0.72] },
+  { id: 'taybac', name: 'Đèo Tây Bắc', desc: 'Dốc cao trên biển mây, ruộng bậc thang, có đoạn sương mù mịt', theme: 'taybac', half: 7.2, shoulder: 2.8,
+    pts: [[0, -130, 0], [45, -126, 1], [88, -108, 5], [116, -76, 11], [112, -40, 17], [128, -4, 23], [122, 36, 29], [92, 64, 34], [82, 98, 38], [48, 122, 41], [8, 112, 42], [-28, 126, 40], [-64, 114, 35], [-84, 80, 29], [-114, 58, 23], [-126, 20, 17], [-104, -14, 12], [-112, -52, 7], [-92, -92, 3], [-46, -122, 0.4]],
+    boxes: [0.12, 0.33, 0.56, 0.8], pads: [[0.05, 0], [0.22, 0], [0.38, 2], [0.72, -2]], jumps: [0.88], fog: [[0.27, 0.4], [0.64, 0.75]] },
 ];
 export const trackById = (id: string) => TRACKS.find((t) => t.id === id) ?? TRACKS[0];

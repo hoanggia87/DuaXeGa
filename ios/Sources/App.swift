@@ -75,7 +75,10 @@ struct Lobby: View {
                     Button(step == 0 ? "Chọn tay đua này" : "Chọn xe này") { link.cmd("ok") }.buttonStyle(Big())
                 } else if link.isHost {
                     seg("Chế độ", [("quick", "Đua nhanh"), ("cup", "Giải đấu"), ("rice", "Giành Lúa")], s.cfg.mode, "mode")
-                    if s.cfg.mode == "quick" { seg("Đường đua", [("lang", "Làng Quê"), ("cho", "Chợ Nổi"), ("pho", "Phố Cổ"), ("deo", "Đèo Mây")], s.cfg.track, "track") }
+                    if s.cfg.mode == "quick" { LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) { ForEach([Animal(id: "saigon", name: "Sài Gòn", tag: ""), Animal(id: "benthanh", name: "Chợ Bến Thành", tag: ""), Animal(id: "hoian", name: "Phố Cổ Hội An", tag: ""), Animal(id: "mientay", name: "Miền Tây", tag: ""), Animal(id: "taybac", name: "Đèo Tây Bắc", tag: "")]) { t in
+                        let on = s.cfg.track == t.id
+                        Button { link.haptics.tap(); link.cmd("track", t.id) } label: { VStack(spacing: 4) { Image("t_" + t.id).resizable().aspectRatio(16 / 9, contentMode: .fit); Text(t.name).font(.footnote.bold()).padding(.bottom, 6) }.frame(maxWidth: .infinity).background(on ? gold : .white.opacity(0.08)).foregroundStyle(on ? ink : .white).clipShape(.rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? gold : .clear, lineWidth: 3)) }.buttonStyle(.plain)
+                    } } }
                     seg("Đối thủ", [("easy", "Dễ"), ("normal", "Vừa"), ("hard", "Khó")], s.cfg.diff, "diff")
                     if wait.isEmpty { Button("XUẤT PHÁT") { link.cmd("start") }.buttonStyle(Big()) } else { Text("Đang chờ \(wait) chọn xong…").opacity(0.8) }
                 } else { Text("Xong! Chờ P1 chọn đường đua và bấm xuất phát.").opacity(0.8) }

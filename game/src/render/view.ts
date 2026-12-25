@@ -22,7 +22,7 @@ class Particles {
   step(dt: number) { this.list = this.list.filter((p) => (p.t += dt) < p.T); this.list.forEach((p, i) => { p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const u = p.t / p.T, smoke = p.g > 0 && p.g < 5; this.sp.put(i, p.x, p.y, p.z, p.s * (smoke ? 1.4 + u * 2.2 : 1.9 * (1 - u * 0.7)), p.c, smoke ? 0.4 * (1 - u) : -(1 - u), smoke ? 1 : 2.2); }); this.sp.done(this.list.length); }
 }
 export const TIER = ['#ffffff', '#6fd3ff', '#ffb02e', '#ff5fd0'];
-class Cam { cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1600); h = 0; y = 0; fov = 0; shake = 0; init = false; }
+class Cam { cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1600); h = 0; y = 0; fov = 0; shake = 0; mist = 0; dark = 0; init = false; }
 /** Đồng bộ hình ảnh với trạng thái cuộc đua */
 export class View {
   race: Race; world: World; karts: KartView[] = []; fx = new Particles(); cams = new Map<number, Cam>(); t = 0; spin: number[] = [];
@@ -70,9 +70,16 @@ export class View {
     pl.rice.count = Math.min(60, r.rices.length); r.rices.slice(0, 60).forEach((q, i) => put(pl.rice, i, q.x, 0.5 + Math.sin(T * 3 + i) * 0.15 + (q.t < 0 ? -q.t * 4 : 0), q.z, T * 2 + i, 1.3)); for (const m of Object.values(pl)) m.instanceMatrix.needsUpdate = true;
     this.rings = this.rings.filter((o) => { o.t += dt * 2.2; o.m.scale.setScalar(1 + o.t * 16); (o.m.material as THREE.MeshBasicMaterial).opacity = 1 - o.t; if (o.t >= 1) { this.world.scene.remove(o.m); o.m.geometry.dispose(); return false; } return true; }); this.fx.step(dt);
   }
+  /** Sương mù và độ tối hầm riêng cho từng ô màn hình */
+  mood(id: number) {
+    const c = this.cams.get(id); if (!c) return; this.world.mood(c.mist, c.dark);
+    /* Xe bám đuôi lọt vào giữa camera và xe mình thì ẩn trong ô này, không thì nó che hết đường */
+    const q = c.cam.position, me = this.karts[id].root.position, dx = me.x - q.x, dz = me.z - q.z, l = Math.hypot(dx, dz) || 1;
+    this.karts.forEach((v, i) => { const o = v.root.position, x = o.x - q.x, z = o.z - q.z, f = (x * dx + z * dz) / l, d = Math.abs(x * dz - z * dx) / l; v.root.visible = i === id || f < -3 || f > l - 2.2 || d > 2.8; });
+  }
   camera(id: number, aspect: number, dt: number, a: number) {
     let c = this.cams.get(id); if (!c) this.cams.set(id, (c = new Cam())); const k = this.race.karts[id], p = this.pose(k, a), look = k.inp.look && k.e.human && !k.auto && !k.finished ? Math.PI : 0;
-    const want = p.h - k.drifting * 0.16; if (!c.init) { c.h = want; c.y = p.y; c.init = true; } c.h = wrapAngle(c.h + wrapAngle(want - c.h) * damp(7, dt)); c.y += (p.y - c.y) * damp(9, dt);
+    const W = this.world, li = k.loc.i % W.mist.length; c.mist += (W.mist[li] - c.mist) * damp(1.6, dt); c.dark += (W.dark[li] - c.dark) * damp(3, dt); const want = p.h - k.drifting * 0.16; if (!c.init) { c.h = want; c.y = p.y; c.init = true; } c.h = wrapAngle(c.h + wrapAngle(want - c.h) * damp(7, dt)); c.y += (p.y - c.y) * damp(9, dt);
     let h = c.h + look, dist = 7.6, hi = 3.7; if (k.finished) { h += this.t * 0.35; dist = 8.5; hi = 3; } if (this.race.time < -1) { const u = clamp((-1 - this.race.time) / 3, 0, 1), e = u * u * (3 - 2 * u); h += e * 2.4; dist += e * 6; hi += e * 3; }
     const base = aspect > 2.4 ? 44 : aspect < 1.1 ? 70 : 58; c.fov += ((k.boost > 0 ? 11 : 0) + clamp(k.v / k.max, 0, 1) * 4 - c.fov) * damp(5, dt); c.shake *= 1 - damp(6, dt); const q = c.cam, j = c.shake * 0.35;
     q.position.set(p.x - Math.sin(h) * dist + (Math.random() - 0.5) * j, c.y + hi + (Math.random() - 0.5) * j, p.z - Math.cos(h) * dist); q.lookAt(p.x + Math.sin(h) * 5, c.y + 1.5, p.z + Math.cos(h) * 5); q.fov = base + c.fov; q.aspect = aspect; q.updateProjectionMatrix(); return q;

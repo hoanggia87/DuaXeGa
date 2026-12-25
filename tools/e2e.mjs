@@ -1,6 +1,6 @@
 // Giả lập N điện thoại vào phòng rồi chụp hình. node tools/e2e.mjs <thư mục ảnh> <số người> <track> <mode>
 import WebSocket from 'ws'; import { open } from './chrome.mjs';
-const [out, nS = '2', track = 'lang', mode = 'quick', port = '4910'] = process.argv.slice(2), n = +nS, base = `localhost:${port}`, tag = `${out}/${mode}-${track}-${n}`;
+const [out, nS = '2', track = 'saigon', mode = 'quick', port = '4910'] = process.argv.slice(2), n = +nS, base = `localhost:${port}`, tag = `${out}/${mode}-${track}-${n}`;
 const { browser, page, errs } = await open(`http://${base}`, 1600, 900); await page.waitForFunction(() => window.__g.code); const code = await page.evaluate(() => window.__g.code);
 const chars = (process.env.CHARS ?? 'ga,trau,meo,rong').split(','), rtt = [], pads = []; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 for (let i = 0; i < n; i++) { const w = new WebSocket(`ws://${base}/ws`), P = { w, st: null, fx: {}, hud: null }; pads.push(P); await new Promise((r) => w.on('open', r)); w.send(JSON.stringify({ t: 'join', r: code, id: 'test' + i, name: 'N' + (i + 1) })); w.on('message', (d) => { const m = JSON.parse(d); if (m.t === 's') P.st = m; if (m.t === 'f') P.fx[m.k] = (P.fx[m.k] ?? 0) + 1; if (m.t === 'h') P.hud = m; if (m.t === 'p') rtt.push(performance.now() - m.ts); }); await wait(120); w.send(JSON.stringify({ t: 'c', k: 'char', v: chars[i] })); }

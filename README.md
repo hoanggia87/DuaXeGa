@@ -33,6 +33,8 @@ Bàn phím: **K** thêm người chơi, mũi tên/WASD lái, **Space** drift, **
 
 `npm test` kiểm tra luật đua. Khi server đang chạy: `node tools/flow.mjs <thư mục ảnh>`, `node tools/pad.mjs <thư mục ảnh>`, `node tools/e2e.mjs <thư mục ảnh> <số người> <lang|cho|pho|deo> <quick|rice>`. Đổi hình nhân vật thì chạy lại `node tools/portraits.mjs`.
 
+Năm đường đua: Sài Gòn, Chợ Bến Thành, Phố Cổ Hội An, Miền Tây, Đèo Tây Bắc. Sửa cảnh đường đua xong thì chạy `node tools/tracks.mjs` để chụp lại ảnh thẻ chọn đường.
+
 Âm thanh, nhạc, nhân vật và đường đua đều làm riêng cho game này. Thư viện: three.js, PeerJS, ws, qrcode (MIT), xem `game/public/licenses.txt`.
 
 `./deploy.sh` cập nhật bản online.
