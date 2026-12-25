@@ -10,16 +10,18 @@ const SONGS: Record<string, Song> = {
 };
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 export class Audio {
-  c: AudioContext | null = null; out!: GainNode; mus!: GainNode; sfx!: GainNode; noise!: AudioBuffer; song: Song | null = null; want = ''; step = 0; next = 0; mel: (number | null)[] = []; fast = 1; muted = false;
+  c: AudioContext | null = null; out!: GainNode; mus!: GainNode; sfx!: GainNode; noise!: AudioBuffer; song: Song | null = null; want = ''; step = 0; next = 0; mel: (number | null)[] = []; fast = 1; muted = false; vMus = 0.7; vSfx = 0.7;
   eng = new Map<number, { o: OscillatorNode; o2: OscillatorNode; g: GainNode; f: BiquadFilterNode }>();
   unlock() {
     if (this.c) { if (this.c.state !== 'running') void this.c.resume(); return; }
     const c = (this.c = new AudioContext()); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.8; const k = c.createDynamicsCompressor(); this.out.connect(k).connect(c.destination);
-    this.mus = c.createGain(); this.mus.gain.value = 0.3; this.sfx = c.createGain(); this.sfx.gain.value = 0.7; this.mus.connect(this.out); this.sfx.connect(this.out);
+    this.mus = c.createGain(); this.mus.gain.value = 0.43 * this.vMus; this.sfx = c.createGain(); this.sfx.gain.value = this.vSfx; this.mus.connect(this.out); this.sfx.connect(this.out);
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     setInterval(() => this.tick(), 40); if (this.want) this.play(this.want);
   }
-  mute() { this.muted = !this.muted; if (this.c) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.c.currentTime, 0.03); return this.muted; }
+/** Mức 0–1, nghe được ngay cả khi đang chơi */
+  levels(music: number, sfx: number, muted: boolean) { this.vMus = music; this.vSfx = sfx; this.muted = muted; if (!this.c) return; const t = this.c.currentTime; this.out.gain.setTargetAtTime(muted ? 0 : 0.8, t, 0.03); this.mus.gain.setTargetAtTime(0.43 * music, t, 0.03); this.sfx.gain.setTargetAtTime(sfx, t, 0.03); }
+  tap() { if (this.c) this.tone(780, this.c.currentTime, 0.05, 'triangle', 0.14, this.sfx); }
   play(id: string) {
     this.want = id; if (!this.c) return; const s = (this.song = SONGS[id] ?? SONGS.menu), r = new Rng(s.seed); this.step = 0; this.fast = 1; this.next = this.c.currentTime + 0.1;
     // Câu nhạc dạng A A' B A, bước đi liền bậc để dễ nghe

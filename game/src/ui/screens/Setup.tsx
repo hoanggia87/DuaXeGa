@@ -1,0 +1,40 @@
+import { useEffect, useRef } from 'react';
+import { DIFFS, MODES } from '../../proto.ts';
+import { TRACKS, trackById } from '../../sim/track.ts';
+import { Button, Choice, Layer, Pic, Stars, vars } from '../kit.tsx';
+import { Icon } from '../icons.tsx';
+import { fmt } from '../format.ts';
+import { act, holes, useUi } from '../store.ts';
+import { Tools } from './Home.tsx';
+import { Qr } from './Qr.tsx';
+
+/** Sơ đồ vòng đua: đường trắng, mũi tên vàng là vạch xuất phát và chiều chạy */
+function Loop() {
+  const t = useUi((s) => s.track); if (!t?.path.length) return null;
+  const [x0, x1, z0, z1] = t.box, at = ([x, z]: [number, number]) => [x - x0 + 24, z - z0 + 24], d = t.path.map((p, i) => `${i ? 'L' : 'M'}${at(p).map((v) => v.toFixed(1)).join(' ')}`).join('') + 'Z', [a, b] = t.path, [ax, ay] = at(a);
+  return <svg className="loop" viewBox={`0 0 ${x1 - x0 + 48} ${z1 - z0 + 48}`} aria-hidden="true"><path d={d} className="edge" /><path d={d} className="road" /><path className="dash" d={d} pathLength={100} /><g transform={`translate(${ax} ${ay}) rotate(${(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI})`}><path d="M22 0L-13 -17L-13 17Z" className="start" /></g></svg>;
+}
+/** `browse`: xem đường từ màn chính, chưa có người chơi */
+export function Setup({ browse }: { browse?: boolean }) {
+  const cfg = useUi((s) => s.cfg), players = useUi((s) => s.players), progress = useUi((s) => s.progress), info = useUi((s) => s.track), resume = useUi((s) => s.resume);
+  const live = useRef<HTMLDivElement>(null), rice = cfg.mode === 'rice', cup = cfg.mode === 'cup', def = trackById(cfg.track), keyboard = players.find((p) => p.keyboard), rec = progress.tracks[rice ? 'rice' : cfg.track];
+  useEffect(() => { holes.live = live.current; return () => { holes.live = null; }; }, []);
+  return <Layer className="setup" label="Chọn đường đua">
+    <header className="top"><Button look="night" icon="back" label="Về màn chính" sound="back" onClick={act.home} /><h2>{cup ? 'Giải đấu năm vùng' : rice ? 'Giành Lúa' : 'Chọn đường đua'}</h2></header>
+    <div className={`tracks${rice ? ' off' : cup ? ' all' : ''}`}>{TRACKS.map((t, i) => {
+      const r = progress.tracks[t.id], on = !rice && !cup && t.id === cfg.track, past = cup && resume !== null && i < resume;
+      return <button type="button" key={t.id} className={`track${on ? ' on' : ''}${past ? ' past' : ''}`} aria-pressed={on} onClick={() => { act.tick('move'); act.choose({ track: t.id, ...(rice || cup ? { mode: 'quick' } : {}) }); }}>
+        <Pic dir="tracks" id={t.id} />{cup && <em>{past ? <Icon name="check" /> : i + 1}</em>}<span><b>{t.name}</b><Stars n={r?.stars ?? 0} /></span></button>;
+    })}</div>
+    <div className="live" ref={live}>{!rice && <Loop />}<div className="cap"><b>{rice ? 'Giành Lúa' : def.name}</b><span>{rice ? 'Hai phút trong sân rơm, ai giữ nhiều bông lúa vàng nhất thì thắng.' : def.desc}</span>
+      <ul>{rice ? <><li><Icon name="clock" />2 phút</li><li><Icon name="hit" />Trúng đòn là rơi lúa</li>{!!rec?.best && <li className="best"><Icon name="trophy" />{rec.best} bông</li>}</> : <><li><Icon name="flag" />3 vòng × {info?.len ?? 0} m</li>{(info?.climb ?? 0) > 3 && <li><Icon name="next" />Chênh cao {info!.climb} m</li>}{!!rec?.best && <li className="best"><Icon name="trophy" />{fmt(rec.best)}</li>}</>}</ul></div></div>
+    <div className="sheet plan">
+      <div className="field"><label>Chế độ</label><Choice label="Chế độ" items={MODES} value={cfg.mode} onChange={(mode) => act.choose({ mode })} /></div>
+      <div className="field"><label>Đối thủ</label><Choice label="Đối thủ" items={DIFFS} value={cfg.diff} onChange={(diff) => act.choose({ diff })} /></div>
+      {cup && <p className="note">{resume !== null ? `Đua tiếp từ chặng ${resume + 1}: ${TRACKS[resume].name}. Điểm cũ được giữ nguyên.` : 'Đua lần lượt cả 5 vùng miền, cộng điểm tìm nhà vô địch.'}</p>}
+      {!browse && <div className="crew">{players.map((p) => <div key={p.slot} style={vars({ '--c': p.color })}><Pic dir="chars" id={p.char} /><span>{p.name}</span></div>)}{keyboard && <Button size="s" icon="replay" onClick={() => act.command(keyboard.slot, 'back')}>Đổi xe</Button>}{players.length < 4 && <div className="add"><Qr /><small>Quét mã để<br />thêm người chơi</small></div>}</div>}
+      <div className="go"><Button look="gold" size="xl" icon={browse ? 'play' : 'flag'} first onClick={browse ? act.play : act.start}>{browse ? 'Chơi đường này' : 'Xuất phát'}</Button></div>
+    </div>
+    <Tools />
+  </Layer>;
+}

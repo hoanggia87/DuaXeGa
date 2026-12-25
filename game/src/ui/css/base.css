@@ -1,0 +1,45 @@
+/* Hệ thiết kế: giấy bồi màu kem trên nền tím đêm, vàng mào gà để dẫn mắt.
+   Mọi cỡ tính bằng rem; 1rem co theo màn hình nên TV, laptop và điện thoại giữ cùng tỉ lệ. */
+:root {
+  --night: #21163a; --night-2: #33224f; --plum: #4d3470;
+  --cream: #fff8e8; --cream-2: #fdeecb; --cream-3: #f2ddb0;
+  --ink: #33214a; --ink-2: #6d5a82;
+  --gold: #ffc83a; --amber: #f79f1c; --coral: #f0553c; --jade: #27a577; --sky: #46a6ef;
+  --round: 1.5rem; --round-s: .85rem;
+  --lift: 0 .1rem .2rem rgb(40 20 60/.14), 0 .7rem 1.5rem -.5rem rgb(40 20 60/.42);
+  --float: inset 0 .14rem 0 #fff, inset 0 -.3rem .8rem rgb(224 176 96/.28), 0 .3rem .5rem rgb(26 12 44/.2), 0 1.8rem 3.4rem -1rem rgb(26 12 44/.62);
+  --spring: cubic-bezier(.2,1.5,.4,1); --out: cubic-bezier(.2,.8,.3,1);
+  --font: "Baloo 2", "Arial Rounded MT Bold", "SF Pro Rounded", ui-rounded, system-ui, sans-serif;
+  --ts: 1; font-size: calc(clamp(11px, min(2vh, 1.24vw), 44px) * var(--ts));
+}
+:root[data-text=l] { --ts: 1.12; } :root[data-text=xl] { --ts: 1.24; }
+@media (max-aspect-ratio: 1), (max-height: 480px) { :root[data-text=l] { --ts: 1.05; } :root[data-text=xl] { --ts: 1.1; } }
+@media (max-aspect-ratio: 1) { :root { font-size: calc(clamp(14px, min(1.9vh, 3.7vw), 30px) * var(--ts)); } }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--night); color: var(--ink); font-family: var(--font); font-weight: 600; line-height: 1.25; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui [data-layer] { pointer-events: auto; outline: none; }
+button, input { font: inherit; color: inherit; touch-action: manipulation; } button { border: 0; background: none; cursor: pointer; } button:disabled { cursor: default; }
+ol, ul { list-style: none; padding: 0; }
+.ic { width: 1.35em; height: 1.35em; flex: none; display: block; }
+h2 { font-size: 2.5rem; font-weight: 800; line-height: 1.05; letter-spacing: -.01em; } h3 { font-size: 1.4rem; font-weight: 800; line-height: 1.15; }
+
+/* Chữ lớn đổ khối: mặt chữ vàng, thân chữ dày phía dưới */
+.shout { font-weight: 800; line-height: 1; letter-spacing: -.015em; color: #ffd354; -webkit-text-stroke: .15em var(--night); paint-order: stroke fill; text-shadow: 0 .05em 0 #b7461d, 0 .1em 0 var(--night), 0 .17em .18em rgb(20 8 36/.45); }
+#ui .home, #ui .join, #ui .panes, #ui .setup { isolation: isolate; } #ui .fly { pointer-events: auto; cursor: pointer; }
+.presence { position: absolute; inset: 0; pointer-events: none; transition: opacity .18s; } .presence[data-out] { opacity: 0; } .presence[data-out] .sheet { transform: scale(.94) translateY(1rem); transition: transform .18s ease-in; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(2.4rem) scale(.96); } }
+@keyframes pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes slide { from { opacity: 0; transform: translateX(-3rem); } }
+@keyframes bob { 50% { transform: translateY(-.35rem); } }
+
+/* Rèm chuyển cảnh: hai dải chéo chỉ dịch chuyển nên không làm khựng trận */
+.curtain { position: absolute; inset: 0; overflow: hidden; z-index: 9; animation: gone 0s 1s forwards; } @keyframes gone { to { visibility: hidden; } }
+.curtain::before, .curtain::after { content: ""; position: absolute; inset: 0 auto 0 -20%; width: 150%; transform: skewX(-14deg); animation: open .62s cubic-bezier(.7,0,.3,1) forwards; }
+.curtain::before { background: linear-gradient(90deg, #ffde70, var(--amber)); animation-delay: .07s; } .curtain::after { background: linear-gradient(90deg, #ff7f5e, var(--coral)); } @keyframes open { to { transform: skewX(-14deg) translateX(118%); } }
+
+/* Ít chuyển động */
+.calm *, .calm *::before, .calm *::after { animation-duration: .001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
+.calm .curtain, .calm .wind, .calm .confetti { display: none; }

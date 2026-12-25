@@ -50,7 +50,7 @@ export class Stage {
       v.root.position.set(X[i], y, 3.4 - run * 1.6 - ease((j - 0.1) / 0.62) * 1.8); v.root.rotation.y = Math.PI * (1 - ease((j - 0.2) / 0.5)) + (on ? 0.12 - X[i] * 0.06 + Math.sin(T * 0.9 + i) * 0.16 : 0); SQ(v, s); a.face(on ? (i === 2 && Math.sin(T * 0.8) > 0.3 ? 'ok' : 'happy') : j > 0.16 ? 'wow' : 'focus'); a.wag = on ? 0.5 : 0.2; a.wagV = on ? 13 : 6; a.step(dt);
     });
     P.wait -= dt; if (P.wait <= 0 && T > 2.3) { P.wait = 0.3; for (const s of [-1, 1]) P.bits.burst({ x: s * 4.3, y: 0, z: -1 }, 7, ['#ff5a4d', '#ffd84a', '#5fd0ff', '#8be36a', '#ff7ac0'], 2.6, 0, 0); } P.bits.step(dt);
-    P.cam.aspect = aspect; P.cam.position.set(Math.sin(T * 0.25) * 0.7, 3.6, 17.5); P.cam.lookAt(0, 2.5, 0); P.cam.setViewOffset(1000, 1000, 235, 0, 1000, 1000); P.cam.aspect = aspect; P.cam.updateProjectionMatrix(); return { scene: P.scene, cam: P.cam, r: [0, 0, 1, 1] };
+    P.cam.aspect = aspect; P.cam.position.set(Math.sin(T * 0.25) * 0.7, 3.6, 17.5); P.cam.lookAt(0, 2.5, 0); /* chừa chỗ cho tên người thắng ở trên và bảng điểm bên phải (màn dọc: bên dưới) */ if (aspect > 1) P.cam.setViewOffset(1000, 1000, 235, -125, 1000, 1000); else P.cam.setViewOffset(1000, 1000, 0, 190, 1000, 1000); P.cam.fov = aspect > 1 ? 30 * Math.max(1, 1.65 / aspect) : Math.min(75, 30 / aspect); P.cam.aspect = aspect; P.cam.updateProjectionMatrix(); return { scene: P.scene, cam: P.cam, r: [0, 0, 1, 1] };
   }
   shots(list: Pick[], rects: Map<number, [number, number, number, number]>, env: THREE.Texture, aspect: number, dt: number): Shot[] {
     this.t += dt; const out: Shot[] = [];

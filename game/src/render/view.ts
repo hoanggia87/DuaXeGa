@@ -112,12 +112,12 @@ export class View {
     c.updateProjectionMatrix(); return { cam: c, pre: () => { W.mood(mist, dark); W.cull(c.position, this.rn.shadowMap.needsUpdate); for (const v of this.karts) { v.root.visible = v.ribbon.visible = true; v.rim.visible = !v.bike; for (const m of v.furs) { m.visible = shot === 2; m.geometry = m.userData.fur[1]; } } } };
   }
   /** Nghiêng máy quay khi vào cua, tắt được nếu người chơi bị chóng mặt */
-  tilt = true;
+  tilt = true; /** Ít chuyển động: không rung, không giãn góc nhìn khi tăng tốc */ calm = false;
   camera(id: number, aspect: number, dt: number, a: number) {
     let c = this.cams.get(id); if (!c) this.cams.set(id, (c = new Cam())); const k = this.race.karts[id], p = this.pose(k, a), look = k.inp.look && k.e.human && !k.auto && !k.finished ? Math.PI : 0;
     const W = this.world, li = k.loc.i % W.mist.length; c.mist += (W.mist[li] - c.mist) * damp(1.6, dt); c.dark += (W.dark[li] - c.dark) * damp(3, dt); const want = p.h - k.drifting * 0.16; if (!c.init) { c.h = want; c.y = p.y; c.init = true; } c.h = wrapAngle(c.h + wrapAngle(want - c.h) * damp(7, dt)); c.y += (p.y - c.y) * damp(9, dt);
     let h = c.h + look, dist = 7.6, hi = 3.7; c.fin = k.finished ? c.fin + dt : 0; if (c.fin > 0) { /* vòng ra trước mặt để thấy nét mặt lúc về đích */ const u = clamp((c.fin - 0.35) / 1.5, 0, 1), e = u * u * (3 - 2 * u); h += e * (Math.PI - 0.45) + Math.sin(c.fin * 0.5) * 0.35 * e; dist -= e * 0.8; hi -= e * 1.7; } if (this.race.time < -1) { const u = clamp((-1 - this.race.time) / 3, 0, 1), e = u * u * (3 - 2 * u); h += e * 2.4; dist += e * 6; hi += e * 3; }
-    const base = aspect > 2.4 ? 44 : aspect < 1.1 ? 70 : 58; c.fov += ((k.boost > 0 ? 11 : 0) + clamp(k.v / k.max, 0, 1) * 4 - c.fov) * damp(5, dt); c.shake *= 1 - damp(6, dt); const q = c.cam, j = c.shake * 0.35;
+    const base = aspect > 2.4 ? 44 : aspect < 1.1 ? 70 : 58; c.fov += ((this.calm ? 0 : (k.boost > 0 ? 11 : 0) + clamp(k.v / k.max, 0, 1) * 4) - c.fov) * damp(5, dt); c.shake *= 1 - damp(6, dt); const q = c.cam, j = this.calm ? 0 : c.shake * 0.35;
     q.position.set(p.x - Math.sin(h) * dist + (Math.random() - 0.5) * j, c.y + hi + (Math.random() - 0.5) * j, p.z - Math.cos(h) * dist); const near = c.fin > 0 ? 5 * (1 - clamp((c.fin - 0.35) / 1.5, 0, 1)) : 5; q.lookAt(p.x + Math.sin(h) * near, c.y + 1.5, p.z + Math.cos(h) * near); c.roll += ((this.tilt && !k.finished ? k.steer * 0.022 + k.drifting * 0.04 : 0) * clamp(k.v / 20, 0, 1) - c.roll) * damp(4, dt); q.rotateZ(c.roll); q.fov = base + c.fov; q.aspect = aspect; q.updateProjectionMatrix(); return q;
   }
   dispose() { this.world.dispose(); this.shades.dispose(); for (const m of [this.boxes, ...Object.values(this.pools), ...Object.values(this.shown), this.stars, this.fx.mesh, this.bits.mesh]) { m.geometry.dispose(); m.dispose(); } }

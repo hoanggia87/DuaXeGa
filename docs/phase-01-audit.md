@@ -198,3 +198,12 @@ Thời gian vẽ một khung hình, 4 người, 1920×1080, M1 Pro, đo bằng `
 - **Đồ vật:** hộp quà và bông lúa có quầng sáng, lấp lánh, nảy ra khi xuất hiện; món vừa nhận hiện trên đầu; sao quay khi choáng; vịt lạch bạch; dừa kéo bụi; nón lá vỡ thành mảnh.
 - **Số đo 4 người:** Sài Gòn 5,7, Bến Thành 7,8, Hội An 5,8, Miền Tây 8,5, Tây Bắc 6,4 ms. Miền Tây vượt mục tiêu 8 ms một chút.
 - **Muốn lên mức cao hơn:** cần mô hình `.glb` có xương do họa sĩ dựng (một thân chung, 12 đầu, khoảng 15 nghìn tam giác mỗi con). Three.js đã có sẵn bộ nạp.
+
+## 10. Đã làm: Phase 04, giao diện (25/12/2026)
+
+- **Kiến trúc:** giao diện màn hình lớn chuyển sang React trong `game/src/ui/`. `main.ts` chỉ còn trận đấu, mạng và khung hình 3D; hai bên nói chuyện qua `ui/store.ts` (`ui.set` đẩy trạng thái, `act` gọi lệnh). Số liệu HUD mỗi khung hình đi thẳng tới phần tử qua `ui/hud/bus.ts`, không dựng lại React. `ui/store.ts` có `holes`: các ô giao diện mà cảnh 3D phải vẽ vào.
+- **Hệ thiết kế** (`ui/css/`): bảng giấy bồi màu kem, bóng mềm nhiều lớp, nền tím đêm, nút vàng nổi khối; mào gà làm dấu hiệu riêng; biểu tượng tự vẽ. Mọi cỡ theo rem co theo màn hình.
+- **Màn mới:** màn chính, vào chơi, cài đặt, thắng (sao, kỷ lục, pháo giấy), thua (động viên kèm mẹo). Thêm "Đua tiếp giải" và lưu sao, kỷ lục từng đường.
+- **Cài đặt:** âm lượng nhạc và hiệu ứng, 4 mức hình, toàn màn hình, nghiêng khung hình, đổi phím, tự giữ ga, cỡ chữ, ít chuyển động, tương phản cao.
+- **Chơi trên điện thoại, máy tính bảng:** có cần lái và nút chạm ngay trên màn hình.
+- **Số đo 4 người:** Sài Gòn 5,6, Bến Thành 7,4, Hội An 5,6, Miền Tây 8,0, Tây Bắc 6,3 ms.
