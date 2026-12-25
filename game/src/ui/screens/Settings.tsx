@@ -3,6 +3,7 @@ import { KEY_ACTS, RESERVED, TOUCH, defaultKeys, keyName, rebind, type KeyAct } 
 import { Button, Choice, Layer, Slider, Switch } from '../kit.tsx';
 import { Icon } from '../icons.tsx';
 import { act, useUi } from '../store.ts';
+import { HAS_GA, gaOn, setGa } from '../../ga.ts';
 
 const TABS = [['sound', 'Âm thanh', 'sound'], ['picture', 'Hình ảnh', 'screen'], ['keys', 'Điều khiển', TOUCH ? 'touch' : 'keyboard'], ['ease', 'Dễ dùng', 'eye']] as const;
 type Tab = (typeof TABS)[number][0];
@@ -19,7 +20,7 @@ function Keys() {
     <div className="keyfoot"><p role="status">{bad || 'Bấm vào một ô rồi nhấn phím muốn dùng. P tạm dừng, M tắt tiếng, F toàn màn hình.'}</p><Button size="s" icon="replay" onClick={() => { setWait(null); act.set({ keys: defaultKeys() }); }}>Về mặc định</Button></div></>;
 }
 export function Settings() {
-  const s = useUi((u) => u.settings), full = useUi((u) => u.fullscreen), can = useUi((u) => u.canFullscreen), [tab, setTab] = useState<Tab>('sound'), test = () => act.tick('ok');
+  const s = useUi((u) => u.settings), full = useUi((u) => u.fullscreen), can = useUi((u) => u.canFullscreen), [tab, setTab] = useState<Tab>('sound'), [ga, showGa] = useState(gaOn), test = () => act.tick('ok');
   return <Layer className="veil" label="Cài đặt" modal><div className="sheet settings">
     <header><h2>Cài đặt</h2><Button icon="close" label="Đóng" sound="back" onClick={() => act.settings(false)} /></header>
     <nav role="tablist">{TABS.map(([id, name, icon], i) => <button type="button" key={id} role="tab" aria-selected={tab === id} data-first={i === 0 || undefined} onClick={() => { act.tick('move'); setTab(id); }}><Icon name={icon} /><span>{name}</span></button>)}</nav>
@@ -33,6 +34,7 @@ export function Settings() {
       {tab === 'keys' && <><Row name="Tự giữ ga" hint="Xe tự chạy, chỉ cần lái. Hợp với bé nhỏ."><Switch label="Tự giữ ga" on={s.autoGas} onChange={(autoGas) => act.set({ autoGas })} /></Row>{!TOUCH && <Keys />}<p className="note">Tay cầm iPhone có nút Tự ga riêng trên điện thoại.</p></>}
       {tab === 'ease' && <><Row wide name="Cỡ chữ"><Choice label="Cỡ chữ" items={[['m', 'Vừa'], ['l', 'Lớn'], ['xl', 'Rất lớn']]} value={s.text} onChange={(text) => act.set({ text })} /></Row>
         <Row name="Ít chuyển động" hint="Bỏ rung màn hình, vệt gió, pháo giấy và hiệu ứng chuyển cảnh"><Switch label="Ít chuyển động" on={s.calm} onChange={(calm) => act.set({ calm })} /></Row>
-        <Row name="Tương phản cao" hint="Nền đặc và chữ rõ hơn trong lúc đua"><Switch label="Tương phản cao" on={s.contrast} onChange={(contrast) => act.set({ contrast })} /></Row></>}
+        <Row name="Tương phản cao" hint="Nền đặc và chữ rõ hơn trong lúc đua"><Switch label="Tương phản cao" on={s.contrast} onChange={(contrast) => act.set({ contrast })} /></Row>
+        {HAS_GA && <Row name="Thống kê lượt chơi" hint={<>Giúp biết đường nào được chơi nhiều, không gửi tên. <a href="/privacy.html" style={{ color: "inherit" }} target="_blank" rel="noreferrer">Quyền riêng tư</a></>}><Switch label="Thống kê lượt chơi" on={ga} onChange={(v) => { setGa(v); showGa(v); }} /></Row>}</>}
     </div></div></Layer>;
 }

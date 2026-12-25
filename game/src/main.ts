@@ -18,6 +18,8 @@ import { MODELS } from './render/items.ts';
 import { matte } from './render/mesher.ts';
 import { Audio } from './audio.ts';
 import { ONLINE, hostSock, type Sock } from './net.ts';
+import { startGa, track as stat } from './ga.ts';
+startGa();
 import { BIT, DIFFS, MODES, SLOT_COLORS, type Cfg, type PubState } from './proto.ts';
 import { load, save } from './storage.ts';
 import { TOUCH, saveSettings, settings, type KeyAct, type Settings } from './settings.ts';
@@ -189,6 +191,7 @@ function startRace(intro = true) {
     for (const p of ps) { p.sent = ''; p.latch = 0; kartOf(p)!.auto = !p.conn; }
     live = ps.map(kartOf).filter((k) => !!k); tally = new Map(live.map((k) => [k.id, { drift: 0, hits: 0, items: 0, top: 0, from: 0, lap: 0 }]));
     const racers: Racer[] = live.map((k) => ({ slot: k.e.slot, name: k.e.name, color: SLOT_COLORS[k.e.slot], touch: TOUCH && k.e.slot === KB })); ui.set({ loading: null, racers, track: info, ...curtain() });
+    stat('level_start', { level_name: cfg.mode === 'rice' ? 'Giành Lúa' : def.name, game_mode: cup ? `Giải ${cupById(cup.id).name}` : cfg.mode === 'rice' ? 'Giành Lúa' : 'Đua nhanh', players: ps.length });
     if (intro) startFly(); last = performance.now(); snd.play(cfg.mode === 'rice' ? 'arena' : def.theme);
   }));
 }
@@ -223,6 +226,7 @@ function results() {
   const total = pts ? [...race.order].sort((a, b) => P(b) - P(a)) : race.order, humans = race.order.filter((k) => k.e.human), top = humans[0], rank = race.order.indexOf(top) + 1, track = cup ? stages()[cup.i] : trackById(cfg.track);
   const got = record(rice ? 'rice' : track.id, rank, rice ? top.rice : top.finished, rice), champ = final ? total.find((k) => k.e.human)! : top, place = final ? total.indexOf(champ) + 1 : rank, solo = humans.length === 1;
   if (cup) { if (final) { delete progress.saves[cup.id]; if (place === 1) progress.cups++; } else progress.saves[cup.id] = { next: cup.i + 1, points: [...cup.pts], diff: cfg.diff, bots: botOff, picks: Object.fromEntries(list().map((p) => [p.slot, [p.char, p.kart]])) }; saveProgress(); }
+  stat('level_end', { level_name: rice ? 'Giành Lúa' : track.name, players: humans.length, place }); if (final) stat('cup_finish', { cup_name: cupById(cup!.id).name, players: humans.length });
   const third = race.order[2], gap = !rice && top.finished && third.finished ? top.finished - third.finished : 0, tone: Result['tone'] = place === 1 ? 'win' : place <= 3 ? 'podium' : 'lose';
   const title = final && place <= 3 && solo ? ['Vô địch!', 'Á quân!', 'Hạng ba!'][place - 1] : final && place === 1 ? 'Vô địch!' : tone === 'lose' ? (solo ? 'Sắp được rồi!' : 'Cả nhà cố lên!') : solo ? PLACE[place - 1] : place === 1 ? `${champ.e.name} thắng!` : `${champ.e.name} lên bục!`;
   const line = final ? (place === 1 ? `${champ.e.name} thắng cả giải với ${P(champ)} điểm.` : `Hạng ${place} chung cuộc với ${P(champ)} điểm.`) : tone === 'lose' ? `Hạng ${place}${gap > 0 && gap < 15 ? `, chỉ kém bục ${gap.toFixed(1).replace('.', ',')} giây` : ''}. ${TIPS[shown % TIPS.length]}` : rice ? `Giữ được ${top.rice} bông lúa vàng.` : `${track.name} trong ${top.finished ? fmt(top.finished) : 'ba vòng'}.`;
