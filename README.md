@@ -1,0 +1,38 @@
+# Đua Xe Gà 🐔
+
+Game đua xe thú chơi chung trên một màn hình lớn, dùng iPhone làm tay cầm. Chạy trong mạng Wi-Fi nhà, tối đa 4 người.
+
+## Chơi online
+Mở **https://hoanggia87.github.io/DuaXeGa/** trên máy tính nối TV, quét mã QR bằng Camera iPhone. Điện thoại nối thẳng với màn hình bằng WebRTC, máy chủ công cộng của PeerJS chỉ giúp hai bên tìm thấy nhau. Nên dùng chung Wi-Fi.
+
+## Chơi trong mạng nhà (không cần internet)
+1. `./run.sh`: trình duyệt tự mở, nhấn **F** để toàn màn hình. Nối máy với TV nếu muốn.
+2. Trên iPhone cùng Wi-Fi, quét mã QR:
+   - bằng **Camera** thì tay cầm mở ngay trong Safari, không cần cài gì;
+   - bằng **app Đua Xe Gà** thì có thêm rung và nghiêng máy để lái.
+3. Chọn thú. Người P1 chọn chế độ rồi bấm **XUẤT PHÁT**.
+
+Bàn phím: **K** thêm người chơi, mũi tên/WASD lái, **Space** drift, **Shift** dùng đồ, **Q** nhìn sau, **P** tạm dừng, **M** tắt tiếng.
+
+## Mẹo
+- Giữ DRIFT khi đang rẽ. Tia lửa đổi xanh → cam → hồng, nhả ra để vọt.
+- Bấm DRIFT ngay trước chữ CHẠY! để xuất phát nhanh.
+- Bám sát sau xe khác để núp gió.
+
+## Cài app lên iPhone
+`cd ios && DEVELOPMENT_TEAM=<mã team> xcodegen generate && open DuaXeGa.xcodeproj`, cắm iPhone, chọn máy rồi bấm Run. App dùng với bản chạy trong mạng nhà; quét mã của bản online thì app mở Safari. Lần đầu cho phép Camera và Mạng nội bộ.
+
+## Lập trình
+| Thư mục | Nội dung |
+|---|---|
+| `game/src/sim` | Luật đua, vật lý, bot. Không phụ thuộc đồ hoạ |
+| `game/src/render` | Three.js: thú, thế giới, hiệu ứng |
+| `game/src/pad` | Tay cầm web |
+| `server` | Phục vụ web và chuyển tiếp WebSocket |
+| `ios` | App SwiftUI |
+
+`npm test` kiểm tra luật đua. Khi server đang chạy: `node tools/flow.mjs <thư mục ảnh>`, `node tools/pad.mjs <thư mục ảnh>`, `node tools/e2e.mjs <thư mục ảnh> <số người> <lang|cho|pho|deo> <quick|rice>`. Đổi hình nhân vật thì chạy lại `node tools/portraits.mjs`.
+
+Âm thanh, nhạc, nhân vật và đường đua đều làm riêng cho game này. Thư viện: three.js, PeerJS, ws, qrcode (MIT), xem `game/public/licenses.txt`.
+
+`./deploy.sh` cập nhật bản online.

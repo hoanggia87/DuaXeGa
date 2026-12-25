@@ -1,0 +1,6 @@
+// Mở màn hình lớn, cho app trên máy ảo vào phòng, chụp phòng chờ và tay cầm.
+import { execFileSync as x, spawnSync } from 'node:child_process'; import { open } from './chrome.mjs'; const [out, dev, app] = process.argv.slice(2), wait = (m) => new Promise((r) => setTimeout(r, m));
+const { browser, page } = await open('http://localhost:4910', 1280, 720); await page.waitForFunction(() => window.__g.code); const code = await page.evaluate(() => window.__g.code);
+x('xcrun', ['simctl', 'install', dev, app]); spawnSync('xcrun', ['simctl', 'terminate', dev, 'com.gia.duaxega']); x('xcrun', ['simctl', 'launch', dev, 'com.gia.duaxega'], { env: { ...process.env, SIMCTL_CHILD_JOIN: `http://127.0.0.1:4910/c?r=${code}` } });
+await wait(5000); x('xcrun', ['simctl', 'io', dev, 'screenshot', `${out}/ios-lobby.png`]); await page.screenshot({ path: `${out}/ios-tv.png` }); await page.keyboard.press('Enter'); await page.waitForFunction(() => window.__g.phase === 'race' && window.__g.race.time > 3, { timeout: 25000 }); x('xcrun', ['simctl', 'io', dev, 'screenshot', `${out}/ios-pad.png`]);
+console.log(JSON.stringify(await page.evaluate(() => window.__g.race.karts.filter((k) => k.e.human).map((k) => ({ ten: k.e.name, gas: k.inp.gas, v: k.v | 0, dist: k.dist | 0 }))))); await Promise.race([browser.close(), wait(3000)]); process.exit(0);
