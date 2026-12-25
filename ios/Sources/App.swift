@@ -55,7 +55,7 @@ struct Join: View {
             Group { switch link.status { case .connecting: HStack { ProgressView(); Text("Đang nối tới màn hình lớn…") }; case .online: Text("Màn hình lớn vừa ngắt, đang chờ…"); case .failed(let m): Text(m).foregroundStyle(.orange); default: Text(bad ? "Mã này không phải của Đua Xe Gà." : "Quét mã QR trên màn hình lớn để vào phòng.") } }.multilineTextAlignment(.center).opacity(0.85)
             Spacer(); Button { bad = false; scan = true } label: { Label("Quét mã QR", systemImage: "qrcode.viewfinder") }.buttonStyle(Big())
             if link.status != .idle, link.status != .online { Button("Huỷ") { link.leave() }.buttonStyle(Big(alt: true)) } else if !link.lastURL.isEmpty { Button("Vào lại phòng cũ") { link.open(link.lastURL) }.buttonStyle(Big(alt: true)) }
-        }.padding(24).sheet(isPresented: $scan) { Scanner { s in scan = false; if let u = URL(string: s), u.scheme == "https", u.host?.hasSuffix(".github.io") == true { UIApplication.shared.open(u) } else { bad = !link.open(s) } }.ignoresSafeArea() }
+        }.padding(24).sheet(isPresented: $scan) { Scanner { s in scan = false; if let u = URL(string: s), u.scheme == "https", u.host == "duaxega.lol" || u.host?.hasSuffix(".github.io") == true { UIApplication.shared.open(u) } else { bad = !link.open(s) } }.ignoresSafeArea() }
     }
 }
 struct Lobby: View {
