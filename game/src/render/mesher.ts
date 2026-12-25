@@ -5,6 +5,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 type V3 = [number, number, number];
 export interface Put { p?: V3; r?: V3; s?: V3 | number; half?: V3 }
 /** Gom nhiều khối màu vào một geometry duy nhất để mỗi vật chỉ tốn một lần vẽ. */
+/** Sao vàng năm cánh của Quốc kỳ, bán kính 1, một đỉnh chỉ thẳng lên; dày xuyên qua lá cờ nên hai mặt đều thấy */
+const SAO = (() => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, r = i % 2 ? 0.382 : 1; if (i) s.lineTo(Math.sin(a) * r, Math.cos(a) * r); else s.moveTo(0, 1); } s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5); })();
 export class Mesher {
   parts: THREE.BufferGeometry[] = [];
   /** Chất liệu cho các khối thêm sau đó; null = đoán theo màu */
@@ -42,6 +44,8 @@ export class Mesher {
   pair(c: string | number, p: V3, s: V3 | number, r: V3 = [0, 0, 0], g: THREE.BufferGeometry = BALL) { this.add(g, c, { p, s, r }); return this.add(g, c, { p: [-p[0], p[1], p[2]], s, r: [r[0], -r[1], -r[2]] }); }
   box(c: string | number, p: V3, s: V3, r?: V3, top?: string) { return this.add(Math.min(...s) >= 0.45 && Math.max(...s) < 60 ? bevel(s) : BOX, c, { p, s, r }, top); }
   rbox(c: string | number, p: V3, s: V3, rad = 0.12, r?: V3) { return this.add(new RoundedBoxGeometry(s[0], s[1], s[2], rad < 0.045 ? 1 : rad < 0.1 || !this.ao ? 2 : 3, rad), c, { p, r, half: [s[0] / 2, s[1] / 2, s[2] / 2] }); }
+  /** Quốc kỳ Việt Nam đúng tỉ lệ: cao bằng 2/3 dài, sao vàng ở chính giữa, bán kính 1/5 chiều dài. `p` là tâm cờ, `W` chiều dài, `ry` góc quay quanh trục đứng */
+  co(p: V3, W: number, ry = 0) { this.add(BOX, '#da251d', { p, s: [W, W * 2 / 3, 0.05], r: [0, ry, 0] }); return this.add(SAO, '#ffee00', { p, s: [W / 5, W / 5, 0.1], r: [0, ry, 0] }); }
   cyl(c: string | number, p: V3, r1: number, r2: number, h: number, r?: V3, n = 12, top?: string) { return this.add(new THREE.CylinderGeometry(r1, r2, h, n), c, { p, r }, top); }
   cone(c: string | number, p: V3, rad: number, h: number, r?: V3, n = 12, top?: string) { return this.add(new THREE.ConeGeometry(rad, h, n), c, { p, r }, top); }
   torus(c: string | number, p: V3, R: number, t: number, r?: V3, arc = Math.PI * 2) { return this.add(new THREE.TorusGeometry(R, t, this.ao || R > 1 ? 8 : t < 0.03 ? 4 : 6, this.ao || R > 1 ? 20 : 13, arc), c, { p, r }); }
