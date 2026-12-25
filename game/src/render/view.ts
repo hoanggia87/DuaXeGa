@@ -29,7 +29,7 @@ export class View {
   boxes: THREE.InstancedMesh; pools: Record<'coco' | 'mud' | 'duck' | 'rice', THREE.InstancedMesh>; rings: { m: THREE.Mesh; t: number }[] = []; d = new THREE.Object3D();
   constructor(race: Race, rn: THREE.WebGLRenderer) {
     this.race = race; this.world = new World(race, rn); const s = this.world.scene; s.add(this.fx.mesh);
-    for (const k of race.karts) { const v = makeKart(k.e.char); s.add(v.root, v.shadow); this.karts.push(v); this.spin.push(0); }
+    for (const k of race.karts) { const v = makeKart(k.e.char, k.e.kart); s.add(v.root, v.shadow); this.karts.push(v); this.spin.push(0); }
     const im = (g: THREE.BufferGeometry, n: number, m: THREE.Material = matte) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; s.add(o); return o; };
     this.boxes = im(boxGeo, Math.max(1, race.boxes.length)); this.pools = { coco: im(cocoGeo, 24), mud: im(mudGeo, 40), duck: im(duckGeo, 60), rice: im(riceGeo, 60, glow) };
   }
@@ -51,14 +51,14 @@ export class View {
       const v = this.karts[i], p = this.pose(k, a), s = damp(10, dt); v.root.position.set(p.x, p.y, p.z);
       const spin = k.stun > 0 ? (k.stun * 9) % 6.283 : 0; v.root.rotation.y = p.h + spin - k.drifting * 0.42 * (k.drifting ? 1 : 0); 
       if (r.track) { const q = r.track.at(k.loc.i + 2), o = r.track.at(k.loc.i - 2), sl = Math.atan2(q.y - o.y, 4 * r.track.ds) * Math.cos(k.h - r.track.at(k.loc.i).h); v.tilt.rotation.x += ((k.air ? -k.vy * 0.022 : -sl) - v.tilt.rotation.x) * s; }
-      v.tilt.rotation.z += (k.steer * 0.07 + k.drifting * 0.09 - v.tilt.rotation.z) * s; v.tilt.position.y = Math.abs(Math.sin(T * 17 + i)) * 0.025 * clamp(k.v / 12, 0, 1);
-      v.head.rotation.z = -k.steer * 0.2 + Math.sin(T * 7 + i) * 0.03; v.head.rotation.y = -k.steer * 0.35 + (k.finished ? Math.sin(T * 6) * 0.3 : 0); v.head.position.y = 1.4 + Math.sin(T * 9 + i * 2) * 0.02 + (k.finished ? Math.abs(Math.sin(T * 6)) * 0.12 : 0);
+      v.tilt.rotation.z += (k.steer * (v.bike ? 0.34 : 0.07) + k.drifting * (v.bike ? 0.24 : 0.09) - v.tilt.rotation.z) * s; v.tilt.position.y = Math.abs(Math.sin(T * 17 + i)) * 0.025 * clamp(k.v / 12, 0, 1);
+      v.head.rotation.z = -k.steer * 0.2 + Math.sin(T * 7 + i) * 0.03; v.head.rotation.y = -k.steer * 0.35 + (k.finished ? Math.sin(T * 6) * 0.3 : 0); v.head.position.y = 1.4 + v.lift + Math.sin(T * 9 + i * 2) * 0.02 + (k.finished ? Math.abs(Math.sin(T * 6)) * 0.12 : 0);
       const bl = (T * 0.9 + i * 1.37) % 3.1; v.eyes.scale.y = k.stun > 0 ? 0.25 : bl < 0.13 ? 0.1 : 1; const sq = k.air ? 1.07 : 1 + Math.sin(T * 11 + i) * 0.012; v.tilt.scale.y += (sq - v.tilt.scale.y) * damp(k.air ? 9 : 14, dt); v.body.rotation.z = -k.steer * 0.1;
       this.spin[i] += k.v * dt * 2.4; v.wheels.forEach((w, n) => { w.rotation.x = this.spin[i]; w.rotation.y = n < 2 ? -k.steer * 0.42 : 0; });
       v.hat.visible = k.shield > 0; v.hat.rotation.y = T * 3; const g = r.track ? r.track.height(k.loc) : 0; v.shadow.position.set(p.x, g + 0.06, p.z); v.shadow.rotation.y = v.root.rotation.y;
       const blink = k.safe > 0 && k.stun <= 0 && Math.floor(T * 14) % 2 === 0; v.tilt.visible = !blink;
       const fx = Math.sin(p.h), fz = Math.cos(p.h);
-      if (k.drifting && !k.air && Math.random() < dt * 90) for (const q of [-1, 1]) this.fx.add(p.x - fx * 1 - fz * 0.9 * q, p.y + 0.2, p.z - fz * 1 + fx * 0.9 * q, 2.4, 3, TIER[k.tier], 0.17 + k.tier * 0.05, 0.35);
+      if (k.drifting && !k.air && Math.random() < dt * 90) for (const q of [-1, 1]) this.fx.add(p.x - fx * 1 - fz * (v.bike ? 0.25 : 0.9) * q, p.y + 0.2, p.z - fz * 1 + fx * (v.bike ? 0.25 : 0.9) * q, 2.4, 3, TIER[k.tier], 0.17 + k.tier * 0.05, 0.35);
       if (k.boost > 0) for (let n = 0; n < Math.ceil(dt * 90); n++) for (const q of [-1, 1]) this.fx.add(p.x - fx * 1.9 + fz * 0.36 * q, p.y + 0.6, p.z - fz * 1.9 - fx * 0.36 * q, 1.2, 0.6, Math.random() < 0.5 ? '#ffd84a' : '#ff6a2a', 0.34, 0.26, 0);
       if (r.track && Math.abs(k.loc.d) > r.track.half + 0.3 && k.v > 8 && Math.random() < dt * 40) this.fx.add(p.x - fx, p.y + 0.2, p.z - fz, 2, 2.4, '#cdb98c', 0.4, 0.5, 2);
       if (k.stun > 0 && Math.random() < dt * 20) this.fx.add(p.x, p.y + 3, p.z, 2, 1, '#ffe27a', 0.2, 0.5, 0);

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-struct PubPlayer: Decodable, Equatable { let s: Int; let name: String; let char: String; let ready: Bool; let conn: Bool }
+struct PubPlayer: Decodable, Equatable { let s: Int; let name: String; let char: String; let kart: String; let step: Int; let ready: Bool; let conn: Bool }
 struct Cfg: Decodable, Equatable { var mode = "quick", track = "lang", diff = "normal" }
 struct PubState: Decodable, Equatable { let phase: String; let host: Int; let cfg: Cfg; let players: [PubPlayer]; let more: Bool }
 struct Hud: Equatable { var item = "", count = 0, rank = 0, lap = "" }
@@ -16,6 +16,7 @@ enum Bit { static let gas = 1, brake = 2, drift = 4, item = 8, look = 16 }
     @Published var state: PubState?
     @Published var hud = Hud()
     @Published var ping = 0
+    private var pings: [Double] = []
     @AppStorage("name") var name = ""
     @AppStorage("autoGas") var autoGas = true
     @AppStorage("tilt") var tilt = false
@@ -76,7 +77,7 @@ enum Bit { static let gas = 1, brake = 2, drift = 4, item = 8, look = 16 }
         case "nohost": state = nil
         case "h": hud = Hud(item: m["it"] as? String ?? "", count: m["n"] as? Int ?? 0, rank: m["rk"] as? Int ?? 0, lap: m["lp"] as? String ?? "")
         case "f": haptics.play(m["k"] as? String ?? "", (m["v"] as? NSNumber)?.doubleValue ?? 0)
-        case "p": if let ts = (m["ts"] as? NSNumber)?.doubleValue { ping = Int((CACurrentMediaTime() * 1000 - ts).rounded()) }
+        case "p": if let ts = (m["ts"] as? NSNumber)?.doubleValue { pings = Array((pings + [CACurrentMediaTime() * 1000 - ts]).suffix(5)); ping = Int(pings.sorted()[pings.count / 2].rounded()) }
         default: break
         }
     }
@@ -92,7 +93,7 @@ enum Bit { static let gas = 1, brake = 2, drift = 4, item = 8, look = 16 }
     }
     private func pump() {
         tick += 1; flush(force: CACurrentMediaTime() - sentAt > 0.2)
-        if tick % 60 == 0, status == .online { send(["t": "p", "ts": CACurrentMediaTime() * 1000, "l": ping]) }
+        if tick % 15 == 0, status == .online { send(["t": "p", "ts": CACurrentMediaTime() * 1000, "l": ping]) }
     }
 }
 

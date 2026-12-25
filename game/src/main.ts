@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Race, noInput, DRIFT_T, type Entrant, type Kart } from './sim/race.ts';
 import { TRACKS, trackById } from './sim/track.ts';
 import { CHARACTERS, charById, type CharId } from './sim/characters.ts';
+import { KARTS, STATS, kartById, mix, type KartId } from './sim/karts.ts';
+import { Stage } from './render/stage.ts';
 import { ITEMS } from './sim/items.ts';
 import { View, TIER } from './render/view.ts';
 import { Post } from './render/soft.ts';
@@ -19,7 +21,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 const post = new Post(renderer);
 
-interface Player { slot: number; id: string; name: string; char: CharId; ready: boolean; conn: boolean; x: number; b: number; latch: number; last: number; ping: number; sent: string }
+interface Player { slot: number; id: string; name: string; char: CharId; kart: KartId; /** 0 chọn tay đua, 1 chọn xe, 2 xong */ step: number; conn: boolean; x: number; b: number; latch: number; last: number; ping: number; sent: string }
 const KB = 4, players = new Map<number, Player>();
 const store = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) ?? '{}') }; } catch { return d; } };
 const cfg: Cfg = store('duaxega:cfg', { mode: 'quick', track: 'lang', diff: 'normal' });
@@ -36,7 +38,7 @@ const tx = (m: unknown) => ws?.send(m);
 const to = (s: number, m: unknown) => { if (s !== KB) tx({ t: 'to', s, m }); };
 function publish() {
   const hs = list().find((p) => p.conn && p.slot !== KB)?.slot ?? -1;
-  const m: PubState = { t: 's', phase, host: hs, cfg, more: !!cup && cup.i < TRACKS.length - 1, players: list().map((p) => ({ s: p.slot, name: nameOf(p), char: p.char, ready: p.ready, conn: p.conn })) };
+  const m: PubState = { t: 's', phase, host: hs, cfg, more: !!cup && cup.i < TRACKS.length - 1, players: list().map((p) => ({ s: p.slot, name: nameOf(p), char: p.char, kart: p.kart, step: p.step, ready: p.step === 2, conn: p.conn })) };
   tx({ t: 'all', m });
 }
 function connect() {
@@ -47,7 +49,7 @@ function onMsg(m: any) {
   if (m.t === 'room') { room = m; sessionStorage.setItem('duaxega:room', JSON.stringify({ code: m.code, key: m.key })); if (phase === 'lobby') lobby(); return; }
   if (m.t === 'join') {
     let p = players.get(m.s);
-    if (!p || p.id !== m.id) { const used = new Set(list().map((q) => q.char)); p = { slot: m.s, id: m.id, name: m.name ?? '', char: CHARACTERS.find((c) => !used.has(c.id))!.id, ready: false, conn: true, x: 0, b: 0, latch: 0, last: 0, ping: 0, sent: '' }; players.set(m.s, p); }
+    if (!p || p.id !== m.id) { const used = new Set(list().map((q) => q.char)); p = { slot: m.s, id: m.id, name: m.name ?? '', char: CHARACTERS.find((c) => !used.has(c.id))!.id, kart: KARTS[(m.s * 3) % KARTS.length].id, step: 0, conn: true, x: 0, b: 0, latch: 0, last: 0, ping: 0, sent: '' }; players.set(m.s, p); }
     p.conn = true; p.sent = ''; p.last = performance.now(); if (m.name) p.name = m.name; const k = kartOf(p); if (k) k.auto = false; refresh(); return;
   }
   const p = players.get(m.s); if (!p) return;
@@ -60,7 +62,8 @@ function command(p: Player, k: string, v: string) {
   const host = p.slot === KB || p.slot === list().find((q) => q.conn && q.slot !== KB)?.slot;
   if (k === 'name') p.name = String(v).trim().slice(0, 14);
   else if (k === 'char' && phase === 'lobby' && CHARACTERS.some((c) => c.id === v) && !list().some((q) => q !== p && q.char === v)) p.char = v as CharId;
-  else if (k === 'ready') p.ready = !p.ready;
+  else if (k === 'kart' && phase === 'lobby' && KARTS.some((c) => c.id === v)) p.kart = v as KartId;
+  else if (k === 'ok' && phase === 'lobby') { p.step = Math.min(2, p.step + 1); snd.blip(true); } else if (k === 'back' && phase === 'lobby') { p.step = Math.max(0, p.step - 1); snd.blip(false); }
   else if (k === 'pause' && phase === 'race' && !loading) return setPause(true);
   else if (host) {
     if (k === 'mode' && MODES.some(([i]) => i === v)) cfg.mode = v as Cfg['mode']; else if (k === 'track' && TRACKS.some((t) => t.id === v)) { cfg.track = v; if (phase === 'lobby') startDemo(); } else if (k === 'diff' && DIFFS.some(([i]) => i === v)) cfg.diff = v as Cfg['diff'];
@@ -77,35 +80,45 @@ const keys = new Set<string>();
 addEventListener('keydown', (e) => {
   snd.unlock(); if (e.repeat) return; keys.add(e.code); if (['ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
   if (e.code === 'KeyM') snd.mute(); if (e.code === 'KeyF') void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
-  if (e.code === 'KeyK' && phase === 'lobby') toggleKb(); if (e.code === 'Escape' || e.code === 'KeyP') { if (phase === 'race' && !loading) setPause(true); else if (phase === 'pause') setPause(false); }
+  if (e.code === 'KeyK' && phase === 'lobby') return toggleKb(); const kb = players.get(KB); if (phase === 'lobby' && kb && kbPick(kb, e.code)) { e.preventDefault(); return; }
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (phase === 'race' && !loading) setPause(true); else if (phase === 'pause') setPause(false); }
   if (e.code === 'Enter') { if (phase === 'lobby') begin(); else if (phase === 'results') next(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); addEventListener('pointerdown', () => snd.unlock());
-function toggleKb() { if (players.has(KB)) players.delete(KB); else if (players.size < 4) { const used = new Set(list().map((q) => q.char)); players.set(KB, { slot: KB, id: 'kb', name: '', char: CHARACTERS.find((c) => !used.has(c.id))!.id, ready: true, conn: true, x: 0, b: 0, latch: 0, last: 0, ping: 0, sent: '' }); } refresh(); }
+function toggleKb() { if (players.has(KB)) players.delete(KB); else if (players.size < 4) { const used = new Set(list().map((q) => q.char)); players.set(KB, { slot: KB, id: 'kb', name: '', char: CHARACTERS.find((c) => !used.has(c.id))!.id, kart: 'guoc', step: 0, conn: true, x: 0, b: 0, latch: 0, last: 0, ping: 0, sent: '' }); } refresh(); }
+/** Người chơi bàn phím di chuyển con trỏ; lưới 4 cột, riêng chọn thú khi 2 người là 6 cột */
+function kbPick(p: Player, c: string) {
+  if (c === 'Backspace' || c === 'Escape') { if (p.step) command(p, 'back', ''); return true; } if (p.step === 2) return false; if (c === 'Enter' || c === 'Space') { command(p, 'ok', ''); return true; }
+  const col = !p.step && players.size === 2 ? 6 : 4, d = ({ ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: -col, KeyW: -col, ArrowDown: col, KeyS: col } as Record<string, number>)[c]; if (!d) return false; const L: { id: string }[] = p.step ? KARTS : CHARACTERS; let i = L.findIndex((q) => q.id === (p.step ? p.kart : p.char));
+  const used = new Set(p.step ? [] : list().filter((q) => q !== p).map((q) => q.char as string)); for (let n = 0; n < L.length; n++) { i = (i + (n ? Math.sign(d) : d) + L.length) % L.length; if (!used.has(L[i].id)) break; } command(p, p.step ? 'kart' : 'char', L[i].id); snd.blip(true); return true;
+}
 function readKb() { const p = players.get(KB); if (!p) return; const h = (...c: string[]) => c.some((k) => keys.has(k)); p.x = +h('ArrowRight', 'KeyD') - +h('ArrowLeft', 'KeyA'); p.b = (h('ArrowUp', 'KeyW') ? BIT.gas : 0) | (h('ArrowDown', 'KeyS') ? BIT.brake : 0) | (h('Space') ? BIT.drift : 0) | (h('ShiftLeft', 'ShiftRight', 'KeyE') ? BIT.item : 0) | (h('KeyQ') ? BIT.look : 0); p.latch |= p.b; }
 
 // ---------- Cuộc đua ----------
 const kartOf = (p: Player): Kart | undefined => (demo ? undefined : race?.karts.find((k) => k.e.human && k.e.slot === p.slot));
 function build(r: Race) { view?.dispose(); race = r; view = new View(r, renderer); post.bloom.strength = view.world.th === 'pho' ? 0.2 : 0.3; renderer.toneMappingExposure = view.world.look.exposure; renderer.shadowMap.needsUpdate = true; acc = 0; }
-const bots = (used: Set<string>, n: number): Entrant[] => CHARACTERS.filter((c) => !used.has(c.id)).slice(0, n).map((c) => ({ char: c.id, human: false, slot: -1, name: c.name }));
+let botOff = 0; // đổi dàn máy mỗi lần xuất phát, giữ nguyên trong một giải đấu
+const bots = (used: Set<string>, n: number): Entrant[] => CHARACTERS.map((_, i) => CHARACTERS[(i + botOff) % 12]).filter((c) => !used.has(c.id)).slice(0, n).map((c) => ({ char: c.id, kart: KARTS[(CHARACTERS.indexOf(c) * 3 + 1) % KARTS.length].id, human: false, slot: -1, name: c.name }));
 function startDemo() { demo = true; build(new Race({ mode: 'race', track: trackById(cfg.track), laps: 99, diff: 'normal', seed: 5, entrants: bots(new Set(), 8) })); race.time = -0.05; huds.replaceChildren(); snd.play('menu'); }
-function begin() { if (!players.size || loading) return; cup = cfg.mode === 'cup' ? { i: 0, pts: new Map() } : null; startRace(); }
+const allReady = () => players.size > 0 && list().every((p) => p.step === 2);
+function begin() { if (!allReady() || loading) return; botOff = Math.floor(Math.random() * 12); cup = cfg.mode === 'cup' ? { i: 0, pts: new Map() } : null; startRace(); }
 function startRace() {
   const ps = list(), used = new Set<string>(ps.map((p) => p.char)), def = cup ? TRACKS[cup.i] : trackById(cfg.track); phase = 'race'; loading = true; acc = 0; ui.replaceChildren(el('div', 'load', 'Đang dựng đường đua…')); publish();
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (phase !== 'race') { loading = false; return; }
-    demo = false; loading = false; build(new Race({ mode: cfg.mode === 'rice' ? 'rice' : 'race', track: def, laps: 3, diff: cfg.diff, seed: (Math.random() * 1e9) | 0, entrants: [...bots(used, 8 - ps.length), ...ps.map((p) => ({ char: p.char, human: true, slot: p.slot, name: nameOf(p) }))] }));
+    demo = false; loading = false; build(new Race({ mode: cfg.mode === 'rice' ? 'rice' : 'race', track: def, laps: 3, diff: cfg.diff, seed: (Math.random() * 1e9) | 0, entrants: [...bots(used, 8 - ps.length), ...ps.map((p) => ({ char: p.char, kart: p.kart, human: true, slot: p.slot, name: nameOf(p) }))] }));
     for (const p of ps) { p.sent = ''; p.latch = 0; kartOf(p)!.auto = !p.conn; } makeHuds(); ui.replaceChildren(); last = performance.now(); snd.play(cfg.mode === 'rice' ? 'arena' : def.theme);
   }));
 }
 function setPause(on: boolean) {
   phase = on ? 'pause' : 'race'; ui.replaceChildren(); if (on) { const row = el('div', 'row'); row.append(btn('Chơi tiếp', true, () => setPause(false)), btn('Đua lại', false, startRace), btn('Về phòng chờ', false, toLobby)); ui.append(el('div', 'panel', el('div', 'card', el('h2', '', 'Tạm dừng'), row))); snd.engines([]); } publish();
 }
-function toLobby() { phase = 'lobby'; cup = null; for (const p of list()) { p.ready = p.slot === KB; if (!p.conn) { players.delete(p.slot); tx({ t: 'drop', s: p.slot }); } } snd.engines([]); startDemo(); refresh(); }
+function toLobby() { phase = 'lobby'; cup = null; for (const p of list()) { if (!p.conn) { players.delete(p.slot); tx({ t: 'drop', s: p.slot }); } } snd.engines([]); startDemo(); refresh(); }
 function next() { if (cup && cup.i < TRACKS.length - 1) { cup.i++; startRace(); } else if (cup) toLobby(); else startRace(); }
 const portrait = (c: string) => { const i = el('img') as HTMLImageElement; i.src = asset(`chars/${c}.png`); i.alt = ''; return i; };
 const fmt = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 function results() {
+  acc = 0; // khung hình bị khựng để dư bước, không xóa thì điểm bị cộng lặp
   phase = 'results'; snd.engines([]); snd.play('menu'); const card = el('div', 'card'), last_ = !!cup && cup.i === TRACKS.length - 1, key = (k: Kart) => k.e.char;
   if (cup) race.order.forEach((k, i) => cup!.pts.set(key(k), (cup!.pts.get(key(k)) ?? 0) + PTS[i])); const ord = cup ? [...race.order].sort((a, b) => cup!.pts.get(key(b))! - cup!.pts.get(key(a))!) : race.order;
   card.append(el('h2', '', cup ? (last_ ? `🏆 Vô địch: ${ord[0].e.name}` : `Giải đấu: chặng ${cup.i + 1}/${TRACKS.length}`) : `🏁 ${ord[0].e.name} về nhất!`));
@@ -114,15 +127,37 @@ function results() {
 }
 
 // ---------- Phòng chờ ----------
+const stage = new Stage(), cardEls = new Map<number, HTMLElement>(), rectsOf = new Map<number, [number, number, number, number]>();
+const measure = () => { rectsOf.clear(); for (const [s, e] of cardEls) { const r = e.getBoundingClientRect(); rectsOf.set(s, [r.left / innerWidth, r.top / innerHeight, r.width / innerWidth, r.height / innerHeight]); } }; addEventListener('resize', () => requestAnimationFrame(measure));
+const pic = (dir: string, id: string) => { const i = el('img') as HTMLImageElement; i.src = asset(`${dir}/${id}.png`); i.alt = ''; return i; };
+const tagOf = (p: Player) => (p.slot === KB ? 'BP' : `P${p.slot + 1}`);
+const qrMemo: Record<string, Promise<string>> = {};
+function qrBox(small: boolean) {
+  const qr = el('div', 'qr' + (small ? ' sm' : ''), el('h2', '', small ? 'Thêm người chơi' : 'Quét để làm tay cầm')); if (!room.code) { qr.append(el('p', '', 'Đang tạo phòng…')); return qr; }
+  const i = el('img') as HTMLImageElement; void (qrMemo[room.url] ??= QR.toDataURL(room.url, { margin: 1, width: 640, color: { dark: '#2a1a3a', light: '#ffffff' } })).then((u) => (i.src = u)); i.alt = 'Mã QR vào phòng'; qr.append(i); if (small) return qr;
+  if (ONLINE) qr.append(el('p', '', 'Mở Camera iPhone, quét mã rồi bấm vào liên kết. Nên dùng chung Wi-Fi với máy này để lái không bị trễ.')); else qr.append(el('div', 'code', room.code), el('p', '', `iPhone phải cùng Wi-Fi với máy này. ${room.url.replace(/\/c\?.*/, '')}`)); return qr;
+}
 function lobby() {
-  const L = el('div', 'left'), slots = el('div', 'slots'), ps = list(); L.append(el('h1', '', 'ĐUA XE GÀ'));
-  for (let i = 0; i < 4; i++) { const p = ps[i]; if (!p) { slots.append(el('div', 'slot e', i === ps.length ? 'Quét QR để vào' : 'Trống')); continue; } const c = charById(p.char), s = el('div', 'slot', el('i', '', p.slot === KB ? '⌨' : `P${p.slot + 1}`), portrait(p.char), el('b', '', nameOf(p)), el('small', '', c.name + (p.ping ? ` · ${p.ping} ms` : ''))); if (p.ready) s.append(el('em', '', 'Sẵn sàng')); s.style.setProperty('--c', SLOT_COLORS[p.slot]); if (p.slot === KB) { s.style.cursor = 'pointer'; s.title = 'Bấm để đổi nhân vật'; s.onclick = () => { const used = new Set(ps.filter((q) => q !== p).map((q) => q.char)); let n = CHARACTERS.findIndex((q) => q.id === p.char); do n = (n + 1) % 8; while (used.has(CHARACTERS[n].id)); p.char = CHARACTERS[n].id; refresh(); }; } slots.append(s); }
-  const o = el('div', 'opts'), row = (n: string, items: (readonly [string, string])[], cur: string, f: (v: string) => void) => { const r = el('div', 'row', el('span', '', n)); items.forEach(([v, t]) => r.append(btn(t, v === cur, () => { f(v); saveCfg(); refresh(); }))); o.append(r); };
-  row('Chế độ', MODES, cfg.mode, (v) => (cfg.mode = v as Cfg['mode'])); if (cfg.mode === 'quick') row('Đường đua', TRACKS.map((t) => [t.id, t.name] as const), cfg.track, (v) => { cfg.track = v; startDemo(); }); row('Đối thủ', DIFFS, cfg.diff, (v) => (cfg.diff = v as Cfg['diff']));
-  const go = btn('XUẤT PHÁT', false, begin); go.className = 'go'; go.disabled = !ps.length;
-  L.append(slots, o, go, el('div', 'tip', cfg.mode === 'rice' ? 'Giành Lúa: 2 phút, ai giữ nhiều bông lúa vàng nhất thì thắng. Trúng đòn là rơi lúa!' : cfg.mode === 'cup' ? 'Giải đấu: đua cả 4 đường, cộng điểm tìm nhà vô địch.' : trackById(cfg.track).desc), el('div', 'tip', 'K: thêm người chơi bàn phím  ·  F: toàn màn hình  ·  M: tắt tiếng'));
-  const qr = el('div', 'qr', el('h2', '', 'Quét để làm tay cầm')); if (!room.code) qr.append(el('p', '', 'Đang tạo phòng…')); else { const i = el('img') as HTMLImageElement; void QR.toDataURL(room.url, { margin: 1, width: 640, color: { dark: '#2a1a3a', light: '#ffffff' } }).then((u) => (i.src = u)); i.alt = 'Mã QR vào phòng'; qr.append(i); if (ONLINE) qr.append(el('p', '', 'Mở Camera iPhone, quét mã rồi bấm vào liên kết. Nên dùng chung Wi-Fi với máy này để lái không bị trễ.')); else qr.append(el('div', 'code', room.code), el('p', '', `iPhone phải cùng Wi-Fi với máy này. ${room.url.replace(/\/c\?.*/, '')}`)); }
-  ui.replaceChildren(el('div', 'lobby', L, qr));
+  const ps = list(); cardEls.clear(); if (!ps.length) { rectsOf.clear(); const k = btn('Chơi bằng bàn phím', false, toggleKb); k.className = 'go'; ui.replaceChildren(el('div', 'hello', el('div', '', el('h1', '', 'ĐUA XE GÀ'), el('p', '', 'Mỗi người một iPhone, cả nhà chung một màn hình'), k), qrBox(false))); return; }
+  // Mỗi người một ô riêng, như lúc đua
+  const wrap = el('div', `panes n${ps.length}`);
+  for (const p of ps) {
+    const kart = p.step > 0, L: { id: string; name: string; tag: string }[] = kart ? KARTS : CHARACTERS, cur = L.findIndex((q) => q.id === (kart ? p.kart : p.char)), per = kart ? 8 : 12, page = Math.floor(cur / per), mine = p.slot === KB && p.step < 2, c = charById(p.char), k = kartById(p.kart), pane = el('div', 'pane' + (p.step === 2 ? ' done' : '')); pane.style.setProperty('--c', SLOT_COLORS[p.slot]);
+    const g = el('div', kart ? 'grid' : 'grid g3'); for (const q of L.slice(page * per, page * per + per)) { const own = !kart && ps.find((o) => o !== p && o.char === q.id), cell = el('div', 'cell' + (q === L[cur] ? ' on' : own ? ' off' : ''), pic(kart ? 'karts' : 'chars', q.id)); if (own) { const t = el('i', '', tagOf(own)); t.style.background = SLOT_COLORS[own.slot]; cell.append(t); } else if (mine) { cell.style.cursor = 'pointer'; cell.onclick = () => { snd.unlock(); command(p, kart ? 'kart' : 'char', q.id); }; } g.append(cell); }
+    const st = el('div', 'stats'); for (const [s, t] of STATS) { const b = el('i'); b.style.width = ((kart ? mix(c, k, s) : c[s]) / 5) * 100 + '%'; st.append(el('span', '', t), el('div', '', b)); }
+    const side = el('div', 'side', el('div', 'hd', el('em', '', tagOf(p)), el('span', '', kart ? 'Chọn xe' : 'Chọn tay đua')), el('div', 'nm3', el('b', '', L[cur].name), el('small', '', L[cur].tag)), g);
+    if (L.length > per) { const d = el('div', 'dots'); for (let n = 0; n < L.length / 8; n++) { const o = el('i', n === page ? 'on' : ''); if (mine) { o.style.cursor = 'pointer'; o.onclick = () => command(p, 'kart', L[n * 8 + (cur % 8)].id); } d.append(o); } side.append(d); }
+    side.append(st); if (mine) { const b = el('div', 'bar'); if (kart) b.append(btn('Quay lại', false, () => command(p, 'back', ''))); b.append(btn('Chọn', true, () => command(p, 'ok', ''))); side.append(b); }
+    pane.append(side, el('div', 'strip', el('span', '', nameOf(p) + (kart ? ` · ${c.name}` : '')), el('span', '', p.ping ? `${p.ping} ms` : ''))); if (p.step === 2) pane.append(el('div', 'rdy', 'SẴN SÀNG!')); cardEls.set(p.slot, pane); wrap.append(pane);
+  }
+  if (ps.length === 3) wrap.append(el('div', 'join', qrBox(false))); ui.replaceChildren(wrap); if (ps.length < 3) ui.append(qrBox(true));
+  if (allReady()) {
+    const o = el('div', 'opts'), row = (n: string, items: (readonly [string, string])[], cur: string, f: (v: string) => void) => { const r = el('div', 'row', el('span', '', n)); items.forEach(([v, t]) => r.append(btn(t, v === cur, () => { f(v); saveCfg(); refresh(); }))); o.append(r); };
+    row('Chế độ', MODES, cfg.mode, (v) => (cfg.mode = v as Cfg['mode'])); if (cfg.mode === 'quick') row('Đường đua', TRACKS.map((t) => [t.id, t.name] as const), cfg.track, (v) => { cfg.track = v; startDemo(); }); row('Đối thủ', DIFFS, cfg.diff, (v) => (cfg.diff = v as Cfg['diff']));
+    const go = btn('XUẤT PHÁT', false, begin), kb = players.get(KB), f = el('div', 'fin', go); go.className = 'go'; if (kb) f.append(btn('Đổi xe', false, () => command(kb, 'back', '')));
+    o.append(el('p', '', cfg.mode === 'rice' ? 'Giành Lúa: 2 phút, ai giữ nhiều bông lúa vàng nhất thì thắng. Trúng đòn là rơi lúa!' : cfg.mode === 'cup' ? 'Giải đấu: đua cả 4 đường, cộng điểm tìm nhà vô địch.' : trackById(cfg.track).desc), f); ui.append(el('div', 'setup', o));
+  }
+  measure();
 }
 
 // ---------- HUD ----------
@@ -181,7 +216,7 @@ function loop(now: number) {
     race.step(STEP); pump(); if (race.done && !demo) { results(); break; }
   }
   const a = acc / STEP; view.update(dt, a); const W = innerWidth, H = innerHeight, ids = demo ? [race.order[2].id] : hs.map((h) => h.k.id), R = rects(ids.length); renderer.info.autoReset = false; renderer.info.reset();
-  post.render(ids.map((id, i) => ({ scene: view.world.scene, cam: view.camera(id, (R[i][2] * W) / (R[i][3] * H), dt, a), r: R[i] })));
+  const shots = ids.map((id, i) => ({ scene: view.world.scene, cam: view.camera(id, (R[i][2] * W) / (R[i][3] * H), dt, a) as THREE.Camera, r: R[i] })); if (phase === 'lobby' && rectsOf.size) shots.splice(0, 9, ...stage.shots(list().map((p) => ({ slot: p.slot, char: p.char, kart: p.kart, driverOnly: p.step === 0, color: SLOT_COLORS[p.slot], done: p.step === 2 })), rectsOf, view.world.env.texture, W / H, dt)); post.render(shots);
   if (!demo) { updateHud(dt); if (phase === 'race') snd.engines(hs.map((h) => h.k)); for (const h of hs) { const p = players.get(h.k.e.slot); if (!p) continue; const m = JSON.stringify({ t: 'h', it: h.k.item ? ITEMS[h.k.item].icon : '', n: h.k.itemN, rk: h.k.rank, lp: race.mode === 'rice' ? `${h.k.rice} bông` : `${Math.min(race.laps, Math.max(1, h.k.lap + 1))}/${race.laps}` }); if (m !== p.sent) { p.sent = m; to(p.slot, JSON.parse(m)); } } }
   stats.ms = performance.now() - now;
 }
@@ -189,7 +224,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pha
 // Trang chụp chân dung nhân vật, dùng khi tạo ảnh trong public/chars
 function portraits() {
   const out: Record<string, string> = {}; renderer.setPixelRatio(1); renderer.setSize(384, 384, false); renderer.setRenderTarget(null); renderer.setClearColor(0, 0); renderer.toneMappingExposure = 1;
-  for (const c of CHARACTERS) { const s = new THREE.Scene(), v = makeKart(c.id); s.environment = view.world.env.texture; s.environmentIntensity = 0.6; s.add(v.root, new THREE.HemisphereLight('#ffffff', '#c8a890', 2)); const d = new THREE.DirectionalLight('#fff4dd', 2.8); d.position.set(3, 5, 6); s.add(d); v.root.rotation.y = 0.45; v.wheels[0].rotation.y = v.wheels[1].rotation.y = 0.3; const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 50); cam.position.set(0, 2.6, 8.6); cam.lookAt(0, 1.22, 0); renderer.render(s, cam); out[c.id] = canvas.toDataURL('image/png'); } size(); return out;
+  const snap = (key: string, v: ReturnType<typeof makeKart>, y: number, d: number, at: number, ry: number) => { const s = new THREE.Scene(); s.environment = view.world.env.texture; s.environmentIntensity = 0.6; s.add(v.root, new THREE.HemisphereLight('#ffffff', '#c8a890', 2)); const l = new THREE.DirectionalLight('#fff4dd', 2.8); l.position.set(3, 5, 6); s.add(l); v.root.rotation.y = ry; const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 50); cam.position.set(0, y, d); cam.lookAt(0, at, 0); renderer.render(s, cam); out[key] = canvas.toDataURL('image/png'); };
+  for (const c of CHARACTERS) { const v = makeKart(c.id); v.chassis.visible = false; v.feet.visible = true; v.wheels.forEach((w) => (w.visible = false)); snap('chars/' + c.id, v, 2, c.id === 'rong' ? 7.1 : 6.5, c.id === 'rong' ? 1.7 : 1.58, 0.35); }
+  for (const k of KARTS) { const v = makeKart('ga', k.id); v.body.visible = v.head.visible = v.feet.visible = false; v.wheels[0].rotation.y = v.wheels[1].rotation.y = 0.3; snap('karts/' + k.id, v, v.bike ? 2.2 : 3.4, v.bike ? 6.9 : 8.6, k.id === 'xichlo' ? 1.15 : k.id === 'cua' || k.id === 'voi' ? 0.95 : 0.72, v.bike ? 1.05 : 0.7); } size(); return out;
 }
-Object.assign(window, { __g: { portraits, post, THREE, get view() { return view; }, stats, renderer, get race() { return race; }, get phase() { return phase; }, get code() { return room.code; }, get scale() { return scale; } } });
+Object.assign(window, { __g: { portraits, players, command, post, THREE, get view() { return view; }, stats, renderer, get race() { return race; }, get phase() { return phase; }, get code() { return room.code; }, get scale() { return scale; } } });
 startDemo(); lobby(); connect(); requestAnimationFrame(loop);

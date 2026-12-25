@@ -24,7 +24,9 @@ final class Delegate: NSObject, UIApplicationDelegate {
 let ink = Color(red: 0.106, green: 0.078, blue: 0.157), gold = Color(red: 1, green: 0.784, blue: 0.227)
 let slotColors: [Color] = [Color(red: 0.886, green: 0.271, blue: 0.184), Color(red: 0.184, green: 0.498, blue: 0.878), Color(red: 0.184, green: 0.639, blue: 0.353), Color(red: 0.627, green: 0.29, blue: 0.816)]
 struct Animal: Identifiable { let id: String, name: String, tag: String }
-let animals: [Animal] = [.init(id: "ga", name: "Gà Đông Tảo", tag: "Cân bằng"), .init(id: "trau", name: "Trâu Mộng", tag: "Nặng, khó xô"), .init(id: "raica", name: "Rái Cá", tag: "Vua drift"), .init(id: "tete", name: "Tê Tê", tag: "Lì đòn"), .init(id: "vooc", name: "Voọc Chà Vá", tag: "Bẻ lái khéo"), .init(id: "saola", name: "Sao La", tag: "Nhanh nhất"), .init(id: "coc", name: "Cóc Tía", tag: "Bứt tốc"), .init(id: "meo", name: "Mèo Mướp", tag: "Dễ lái")]
+let animals: [Animal] = [.init(id: "chuot", name: "Chuột Nhắt", tag: "Nhỏ mà bốc"), .init(id: "trau", name: "Trâu Mộng", tag: "Nặng, khó xô"), .init(id: "ho", name: "Hổ Vằn", tag: "Nhanh, dũng mãnh"), .init(id: "meo", name: "Mèo Mướp", tag: "Dễ lái"), .init(id: "rong", name: "Rồng Con", tag: "Vua tốc độ"), .init(id: "ran", name: "Rắn Lục", tag: "Vua drift"), .init(id: "ngua", name: "Ngựa Tía", tag: "Phi nước đại"), .init(id: "de", name: "Dê Núi", tag: "Leo dốc khỏe"), .init(id: "khi", name: "Khỉ Con", tag: "Bẻ lái khéo"), .init(id: "ga", name: "Gà Đông Tảo", tag: "Cân bằng"), .init(id: "cho", name: "Cún Vàng", tag: "Trung thành"), .init(id: "heo", name: "Heo Ủn Ỉn", tag: "Lì đòn")]
+
+let karts: [Animal] = [.init(id: "cacom", name: "Cá Cơm", tag: "Cân bằng"), .init(id: "saigon", name: "Sài Gòn 60", tag: "Êm và nhanh"), .init(id: "cua", name: "Cua Biển", tag: "Bẻ lái khéo"), .init(id: "rali", name: "Rali Sương", tag: "Drift đẹp"), .init(id: "voi", name: "Voi Bản Đôn", tag: "Bánh khủng"), .init(id: "nguasat", name: "Ngựa Sắt", tag: "Mô tô chắc"), .init(id: "com", name: "Xe Ga Cốm", tag: "Bốc, dễ lái"), .init(id: "catlua", name: "Cắt Lửa", tag: "Nhanh nhất"), .init(id: "caocao", name: "Cào Cào", tag: "Nhảy nhót"), .init(id: "ghe", name: "Ghe Ba Lá", tag: "Drift dài"), .init(id: "xichlo", name: "Xích Lô", tag: "Vào cua gắt"), .init(id: "congnong", name: "Công Nông", tag: "Nặng, lì đòn"), .init(id: "chuon", name: "Chuồn Chuồn", tag: "Nhẹ, dễ lái"), .init(id: "dua", name: "Vỏ Dưa Hấu", tag: "Bứt tốc"), .init(id: "guoc", name: "Guốc Mộc", tag: "Dễ làm quen"), .init(id: "phao", name: "Pháo Tre", tag: "Phóng thẳng")]
 
 struct Root: View {
     @EnvironmentObject var link: Link
@@ -63,15 +65,21 @@ struct Lobby: View {
         ScrollView { VStack(alignment: .leading, spacing: 14) {
             HStack { Text("P\(link.slot + 1)").font(.title2.weight(.black)).padding(.horizontal, 12).padding(.vertical, 7).background(c, in: .rect(cornerRadius: 10)); TextField("Tên của bạn", text: link.$name).padding(11).background(.white.opacity(0.12), in: .rect(cornerRadius: 10)).submitLabel(.done).onSubmit { link.cmd("name", link.name) }; Button { link.leave() } label: { Image(systemName: "xmark.circle.fill").font(.title2) }.tint(.white.opacity(0.6)) }
             if s.phase == "lobby" {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 8) { ForEach(animals) { a in
-                    let on = me?.char == a.id, used = s.players.contains { $0.s != link.slot && $0.char == a.id }
-                    Button { link.haptics.tap(); link.cmd("char", a.id) } label: { VStack(spacing: 1) { Image(a.id).resizable().scaledToFit(); Text(a.name).font(.system(size: 12, weight: .bold)); Text(a.tag).font(.system(size: 10)).opacity(0.7) }.lineLimit(1).minimumScaleFactor(0.7).padding(5).background(.white.opacity(on ? 0.2 : 0.08), in: .rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? c : .clear, lineWidth: 3)) }.buttonStyle(.plain).disabled(used).opacity(used ? 0.3 : 1)
-                } }
-                if link.isHost {
+                let step = me?.step ?? 0, wait = s.players.filter { !$0.ready }.map(\.name).joined(separator: ", ")
+                HStack(spacing: 6) { ForEach(Array(["Tay đua", "Xe đua", "Đường đua"].enumerated()), id: \.0) { i, t in Text("\(i + 1) \(t)").font(.footnote.bold()).frame(maxWidth: .infinity).padding(.vertical, 8).background(i == step ? gold : .white.opacity(0.08), in: .rect(cornerRadius: 10)).foregroundStyle(i == step ? ink : .white.opacity(0.7)) } }
+                if step < 2 {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 8) { ForEach(step == 0 ? animals : karts) { a in
+                        let on = (step == 0 ? me?.char : me?.kart) == a.id, used = step == 0 && s.players.contains { $0.s != link.slot && $0.char == a.id }
+                        Button { link.haptics.tap(); link.cmd(step == 0 ? "char" : "kart", a.id) } label: { VStack(spacing: 1) { Image(step == 0 ? a.id : "k_" + a.id).resizable().scaledToFit(); Text(a.name).font(.system(size: 12, weight: .bold)); Text(a.tag).font(.system(size: 10)).opacity(0.7) }.lineLimit(1).minimumScaleFactor(0.7).padding(5).background(.white.opacity(on ? 0.2 : 0.08), in: .rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? c : .clear, lineWidth: 3)) }.buttonStyle(.plain).disabled(used).opacity(used ? 0.3 : 1)
+                    } }
+                    Button(step == 0 ? "Chọn tay đua này" : "Chọn xe này") { link.cmd("ok") }.buttonStyle(Big())
+                } else if link.isHost {
                     seg("Chế độ", [("quick", "Đua nhanh"), ("cup", "Giải đấu"), ("rice", "Giành Lúa")], s.cfg.mode, "mode")
                     if s.cfg.mode == "quick" { seg("Đường đua", [("lang", "Làng Quê"), ("cho", "Chợ Nổi"), ("pho", "Phố Cổ"), ("deo", "Đèo Mây")], s.cfg.track, "track") }
-                    seg("Đối thủ", [("easy", "Dễ"), ("normal", "Vừa"), ("hard", "Khó")], s.cfg.diff, "diff"); Button("XUẤT PHÁT") { link.cmd("start") }.buttonStyle(Big())
-                } else { Button(me?.ready == true ? "Đã sẵn sàng ✓" : "Sẵn sàng") { link.cmd("ready") }.buttonStyle(Big(alt: me?.ready == true)); Text("P1 sẽ chọn đường đua và bấm xuất phát.").font(.footnote).opacity(0.7) }
+                    seg("Đối thủ", [("easy", "Dễ"), ("normal", "Vừa"), ("hard", "Khó")], s.cfg.diff, "diff")
+                    if wait.isEmpty { Button("XUẤT PHÁT") { link.cmd("start") }.buttonStyle(Big()) } else { Text("Đang chờ \(wait) chọn xong…").opacity(0.8) }
+                } else { Text("Xong! Chờ P1 chọn đường đua và bấm xuất phát.").opacity(0.8) }
+                if step > 0 { Button("Quay lại") { link.cmd("back") }.buttonStyle(Big(alt: true)) }
                 Toggle("Tự ga (chỉ cần lái)", isOn: link.$autoGas); Toggle("Nghiêng điện thoại để lái", isOn: link.$tilt)
             } else if link.isHost {
                 if s.phase == "pause" { Button("Chơi tiếp") { link.cmd("resume") }.buttonStyle(Big()); Button("Đua lại") { link.cmd("restart") }.buttonStyle(Big(alt: true)) } else { Button(s.cfg.mode == "cup" ? (s.more ? "Chặng tiếp theo" : "Kết thúc") : "Đua lại") { link.cmd("next") }.buttonStyle(Big()) }

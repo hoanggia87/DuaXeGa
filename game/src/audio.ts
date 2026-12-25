@@ -38,6 +38,7 @@ export class Audio {
       if (b % 4 === 0) this.tone(130, t, 0.16, 'sine', 0.8, this.mus, 45); if (b % 4 === 2) this.hiss(t, 0.12, 0.3, 1900, this.mus); this.hiss(t, 0.04, b % 2 ? 0.1 : 0.05, 8500, this.mus, 'highpass'); this.step++; this.next += q;
     }
   }
+  blip(up: boolean) { if (!this.c) return; const t = this.c.currentTime; this.tone(up ? 660 : 520, t, 0.09, 'triangle', 0.25, this.sfx); this.tone(up ? 990 : 390, t + 0.06, 0.12, 'triangle', 0.25, this.sfx); }
   engines(ks: Kart[]) {
     if (!this.c) return; const c = this.c, seen = new Set<number>(); for (const k of ks) { seen.add(k.id); let e = this.eng.get(k.id); if (!e) { const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(this.sfx); o.start(); o2.start(); e = { o, o2, g, f }; this.eng.set(k.id, e); } const u = Math.min(1.4, Math.abs(k.v) / 33), base = 52 + k.id * 3 + u * 95 + (k.boost > 0 ? 30 : 0), t = c.currentTime; e.o.frequency.setTargetAtTime(base, t, 0.05); e.o2.frequency.setTargetAtTime(base / 2, t, 0.05); e.f.frequency.setTargetAtTime(260 + u * 800, t, 0.05); e.g.gain.setTargetAtTime((0.045 + u * 0.03) / Math.sqrt(ks.length), t, 0.08); }
     for (const [id, e] of this.eng) if (!seen.has(id)) { e.g.gain.setTargetAtTime(0, c.currentTime, 0.05); e.o.stop(c.currentTime + 0.4); e.o2.stop(c.currentTime + 0.4); this.eng.delete(id); }

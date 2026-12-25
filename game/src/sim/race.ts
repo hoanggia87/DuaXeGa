@@ -1,6 +1,7 @@
 import { clamp, damp, wrapAngle, Rng } from './math.ts';
 import { Track, type Loc, type TrackDef } from './track.ts';
 import { charById, type CharId, type Character } from './characters.ts';
+import { kartById, mix, type KartId } from './karts.ts';
 import { rollItem, type ItemId } from './items.ts';
 import { botDrive } from './bot.ts';
 
@@ -10,7 +11,7 @@ export type Diff = 'easy' | 'normal' | 'hard';
 export type Mode = 'race' | 'rice';
 export type EvType = 'count' | 'go' | 'hit' | 'wall' | 'bump' | 'boost' | 'tier' | 'item' | 'use' | 'block' | 'lap' | 'finish' | 'land' | 'boom' | 'rice' | 'draft' | 'over' | 'slot';
 export interface Ev { t: EvType; k: number; v: number; x: number; y: number; z: number; id?: ItemId }
-export interface Entrant { char: CharId; human: boolean; slot: number; name: string }
+export interface Entrant { char: CharId; kart?: KartId; human: boolean; slot: number; name: string }
 
 export const DRIFT_T = [0.7, 1.5, 2.5];
 const DRIFT_BOOST = [0.6, 1.1, 1.8];
@@ -27,9 +28,9 @@ export class Kart {
   rice = 3; mul = 1; stuck = 0; auto = false;
   // Bot
   lane = 0; laneT = 0; useT = 0; skill = 0.7;
-  max: number; acc: number; trn: number; drf: number; mass: number;
+  slide: number; max: number; acc: number; trn: number; drf: number; mass: number;
   constructor(id: number, e: Entrant) {
-    this.id = id; this.e = e; const c = (this.c = charById(e.char));
+    this.id = id; this.e = e; const ch = (this.c = charById(e.char)), kd = kartById(e.kart), c = { speed: mix(ch, kd, 'speed'), accel: mix(ch, kd, 'accel'), turn: mix(ch, kd, 'turn'), drift: mix(ch, kd, 'drift'), weight: mix(ch, kd, 'weight') }; this.slide = c.drift;
     this.max = 30.4 + c.speed * 0.5; this.acc = 13 + c.accel * 2.6; this.trn = 1.7 + c.turn * 0.09; this.drf = 0.8 + c.drift * 0.08; this.mass = 0.6 + c.weight * 0.22;
   }
   get bot() { return !this.e.human || this.auto; }
@@ -86,7 +87,7 @@ export class Race {
   hit(k: Kart, dur: number) {
     if (k.safe > 0 || k.finished) return false;
     if (k.shield > 0) { k.shield = 0; k.safe = 1; this.emit('block', k); return false; }
-    k.stun = dur * (k.c.id === 'tete' ? 0.75 : 1); k.safe = k.stun + 1.6; k.drifting = 0; k.charge = 0; k.tier = 0; k.boost = 0;
+    k.stun = dur * (k.c.id === 'heo' ? 0.75 : 1); k.safe = k.stun + 1.6; k.drifting = 0; k.charge = 0; k.tier = 0; k.boost = 0;
     this.emit('hit', k);
     if (this.mode === 'rice') {
       const n = Math.min(2, k.rice); k.rice -= n;
@@ -152,7 +153,7 @@ export class Race {
         } else { if (!inp.drift && k.tier) this.addBoost(k, DRIFT_BOOST[k.tier - 1]); k.drifting = 0; k.charge = 0; k.tier = 0; }
       }
       const sf = clamp(k.v / 9, -1, 1) * (1 - 0.22 * clamp(k.v / k.max, 0, 1));
-      const turn = k.drifting ? k.drifting * (1.2 + 0.85 * k.steer * k.drifting) * (0.92 + k.c.drift * 0.025) : k.steer * k.trn * sf * (this.mode === 'rice' ? 1.2 : 1);
+      const turn = k.drifting ? k.drifting * (1.2 + 0.85 * k.steer * k.drifting) * (0.92 + k.slide * 0.025) : k.steer * k.trn * sf * (this.mode === 'rice' ? 1.2 : 1);
       k.h = wrapAngle(k.h - turn * dt * (k.air ? 0.5 : 1));
     }
     const kd = 1 - damp(5, dt); k.kx *= kd; k.kz *= kd;

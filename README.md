@@ -10,7 +10,7 @@ Mở **https://hoanggia87.github.io/DuaXeGa/** trên máy tính nối TV, quét 
 2. Trên iPhone cùng Wi-Fi, quét mã QR:
    - bằng **Camera** thì tay cầm mở ngay trong Safari, không cần cài gì;
    - bằng **app Đua Xe Gà** thì có thêm rung và nghiêng máy để lái.
-3. Chọn thú. Người P1 chọn chế độ rồi bấm **XUẤT PHÁT**.
+3. Mỗi người chọn **tay đua** (12 con giáp), rồi chọn **xe** (16 chiếc, có cả mô tô) trong ô màn hình của mình. Mọi người sẵn sàng thì P1 chọn đường đua và bấm **XUẤT PHÁT**.
 
 Bàn phím: **K** thêm người chơi, mũi tên/WASD lái, **Space** drift, **Shift** dùng đồ, **Q** nhìn sau, **P** tạm dừng, **M** tắt tiếng.
 
