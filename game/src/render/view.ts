@@ -11,7 +11,7 @@ import { clamp, damp, lerp, wrapAngle } from '../sim/math.ts';
 /** Mảnh vỡ hộp quà: khối thật rơi, nảy và xoay */
 interface Bit { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Vector3; t: number; g: number; c: THREE.Color; s: number }
 const bitGeo = new Mesher().rbox('#ffffff', [0, 0, 0], [0.42, 0.3, 0.09], 0.03).build(); bitGeo.attributes.color.applyMatrix4(new THREE.Matrix4().makeScale(1.7, 1.7, 1.7));
-class Bits {
+export class Bits {
   list: Bit[] = []; mesh = new THREE.InstancedMesh(bitGeo, matte, 120); d = new THREE.Object3D();
   constructor() { this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.setColorAt(0, new THREE.Color()); }
   burst(e: { x: number; y: number; z: number }, n: number, cols: string[], v = 6, vx = 0, vz = 0) { for (let i = 0; i < n && this.list.length < 120; i++) { const a = Math.random() * 6.283, q = v * (0.4 + Math.random() * 0.8); this.list.push({ p: new THREE.Vector3(e.x, e.y + 1.2, e.z), v: new THREE.Vector3(Math.cos(a) * q + vx, 3 + Math.random() * 6, Math.sin(a) * q + vz), r: new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9), t: 0, g: e.y + 0.12, c: new THREE.Color(cols[i % cols.length]), s: 0.6 + Math.random() * 0.8 }); } }
@@ -97,7 +97,7 @@ export class View {
   introCam = new THREE.PerspectiveCamera(55, 1, 0.3, 1600);
   /** Đoạn phim giới thiệu đường đua: hai cảnh bay dọc đường rồi lướt trước mặt dàn xe. u từ 0 đến 1 */
   intro(u: number, aspect: number) {
-    const t = this.race.track, c = this.introCam, W = this.world, shot = Math.min(2, Math.floor(u * 3)), k = u * 3 - shot, F = t && FLY[t.def.theme]; c.aspect = aspect; c.fov = 55; let mist = 0, dark = 0;
+    const t = this.race.track, c = this.introCam, W = this.world, shot = t ? Math.min(2, Math.floor(u * 3)) : 2, k = t ? u * 3 - shot : u, F = t && FLY[t.def.theme]; c.aspect = aspect; c.fov = 55; let mist = 0, dark = 0;
     if (t && F && shot < 2) { const [f, hi, yaw] = F[shot], s = f * t.len + k * 26, p = t.atS(s), q = t.atS(s + 22); c.position.set(p.x, p.y + hi + k * 1.2, p.z); c.lookAt(q.x, (p.y + q.y) / 2 + hi * 0.62, q.z); c.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP, -yaw * (1.25 - k * 0.5)); const i = Math.round((s / t.len) * t.n) % t.n; mist = W.mist[i] * 0.6; dark = W.dark[i]; }
     else { let x = 0, z = 0, y = 0; for (const o of this.race.karts) { x += o.x / this.race.karts.length; z += o.z / this.race.karts.length; y += o.y / this.race.karts.length; } const h = this.race.karts[0].h, e = k * k * (3 - 2 * k), a = h + (t ? 0.5 - e * 0.75 : k * 1.5), D = t ? 17 - e * 3 : 34 - e * 6; c.position.set(x + Math.sin(a) * D, y + (t ? 2.4 + e * 1.6 : 9), z + Math.cos(a) * D); c.lookAt(x, y + 1.1, z); }
     c.updateProjectionMatrix(); return { cam: c, pre: () => { W.mood(mist, dark); W.cull(c.position, this.rn.shadowMap.needsUpdate); for (const v of this.karts) { v.root.visible = true; for (const m of v.furs) { m.visible = shot === 2; m.geometry = m.userData.fur[1]; } } } };
@@ -111,5 +111,5 @@ export class View {
     const base = aspect > 2.4 ? 44 : aspect < 1.1 ? 70 : 58; c.fov += ((k.boost > 0 ? 11 : 0) + clamp(k.v / k.max, 0, 1) * 4 - c.fov) * damp(5, dt); c.shake *= 1 - damp(6, dt); const q = c.cam, j = c.shake * 0.35;
     q.position.set(p.x - Math.sin(h) * dist + (Math.random() - 0.5) * j, c.y + hi + (Math.random() - 0.5) * j, p.z - Math.cos(h) * dist); const near = c.fin > 0 ? 5 * (1 - clamp((c.fin - 0.35) / 1.5, 0, 1)) : 5; q.lookAt(p.x + Math.sin(h) * near, c.y + 1.5, p.z + Math.cos(h) * near); c.roll += ((this.tilt && !k.finished ? k.steer * 0.022 + k.drifting * 0.04 : 0) * clamp(k.v / 20, 0, 1) - c.roll) * damp(4, dt); q.rotateZ(c.roll); q.fov = base + c.fov; q.aspect = aspect; q.updateProjectionMatrix(); return q;
   }
-  dispose() { this.world.dispose(); this.shades.dispose(); this.fx.mesh.dispose(); this.bits.mesh.dispose(); }
+  dispose() { this.world.dispose(); this.shades.dispose(); for (const m of [this.boxes, ...Object.values(this.pools), this.fx.mesh, this.bits.mesh]) { m.geometry.dispose(); m.dispose(); } }
 }

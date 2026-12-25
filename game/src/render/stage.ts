@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeKart, type KartView } from './animals.ts';
 import { Mesher, matte } from './mesher.ts';
+import { Bits } from './view.ts';
 import type { Shot } from './soft.ts';
 import { damp } from '../sim/math.ts';
 import type { CharId } from '../sim/characters.ts';
@@ -20,6 +21,24 @@ export class Stage {
     const scene = new THREE.Scene(), spin = new THREE.Group(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 60); scene.background = sky(p.color); scene.add(spin, new THREE.HemisphereLight('#ffffff', '#d8b090', 1.5)); const d = new THREE.DirectionalLight('#fff2d8', 2.6); d.position.set(4, 6, 7); scene.add(d);
     const f = new THREE.Mesh(new THREE.CircleGeometry(2.5, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: this.top, roughness: 0.4, metalness: 0.35 })); f.position.y = 0.015; spin.add(new THREE.Mesh(this.drum, matte), f);
     c = { scene, cam, spin, key: '', view: null, pop: 0 }; this.cells.set(p.slot, c); return c;
+  }
+  /** Bục nhận giải: ba con đứng trên trống, hạng nhất nhảy mừng, giấy màu bay */
+  pod: { scene: THREE.Scene; cam: THREE.PerspectiveCamera; key: string; v: KartView[]; g: THREE.Group; bits: Bits; wait: number; t: number } | null = null;
+  podium(l: { char: CharId; color: string }[], env: THREE.Texture, aspect: number, dt: number): Shot {
+    const X = [0, -2.75, 2.75], Y = [1.75, 1.15, 0.75];
+    if (!this.pod) {
+      const scene = new THREE.Scene(), g = new THREE.Group(), bits = new Bits(), m = new Mesher(); scene.background = sky('#ffb84a'); scene.environment = env; scene.environmentIntensity = 0.6; const d = new THREE.DirectionalLight('#fff2d8', 2.7); d.position.set(-4, 7, 8); scene.add(g, bits.mesh, d, new THREE.HemisphereLight('#ffffff', '#d8a880', 1.5)); m.ao = true;
+      X.forEach((x, i) => { const c = ['#e0392c', '#2f7fd0', '#2fa35a'][i]; m.kind = 'gloss'; m.cyl(c, [x, Y[i] / 2, 0], 1.28, 1.36, Y[i], undefined, 40); m.kind = 'metal'; m.torus('#ffcf5a', [x, Y[i], 0], 1.28, 0.08, [Math.PI / 2, 0, 0]); m.torus('#ffcf5a', [x, 0.08, 0], 1.38, 0.08, [Math.PI / 2, 0, 0]); m.kind = 'plain'; m.cyl('#fff0cc', [x, Y[i], 0], 1.24, 1.24, 0.06, undefined, 40); });
+      m.kind = 'wood'; m.cyl('#a8703c', [0, -0.25, 0], 6, 6.4, 0.5, undefined, 60, '#c98f54'); m.kind = 'metal'; m.torus('#ffcf5a', [0, 0, 0], 6, 0.07, [Math.PI / 2, 0, 0]);
+      // Hai cột cờ và dây cờ đuôi nheo phía sau
+      for (const s of [-1, 1]) { m.kind = 'wood'; m.cyl('#a5774a', [s * 5, 3.2, -2.4], 0.09, 0.13, 6.4); m.kind = 'metal'; m.ball('#ffcf5a', [s * 5, 6.5, -2.4], 0.2); } m.kind = 'cloth'; for (let i = 1; i < 14; i++) { const u = (i / 14) * 2 - 1; m.add(new THREE.ConeGeometry(0.27, 0.62, 3), ['#e8453a', '#ffc83a', '#2f9fd8', '#4cb86a', '#f07ab0'][i % 5], { p: [u * 5, 5.2 + u * u * 1, -2.4], r: [Math.PI, 0.5, 0], s: [1, 1, 0.3] }); }
+      scene.add(new THREE.Mesh(m.build(), matte)); X.forEach((x, i) => { const c = document.createElement('canvas'); c.width = c.height = 128; const q = c.getContext('2d')!; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = '800 118px "Baloo 2",sans-serif'; q.lineWidth = 14; q.lineJoin = 'round'; q.strokeStyle = '#2a1a3a'; q.fillStyle = '#ffe9a8'; q.strokeText(`${i + 1}`, 64, 72); q.fillText(`${i + 1}`, 64, 72); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = Math.min(1, Y[i] * 0.85), p = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshBasicMaterial({ map: t, transparent: true })); p.position.set(x, Y[i] / 2, 1.42); scene.add(p); });
+      this.pod = { scene, cam: new THREE.PerspectiveCamera(30, 1, 0.1, 80), key: '', v: [], g, bits, wait: 0, t: 0 };
+    }
+    const P = this.pod, key = l.map((q) => q.char).join(); P.scene.environment = env; if (key !== P.key || !P.v.length) { P.g.clear(); P.key = key; P.t = 0; P.v = l.map((q, i) => { const v = makeKart(q.char); v.hold('paws'); v.chassis.visible = false; v.wheels.forEach((w) => (w.visible = false)); v.feet.visible = true; v.root.scale.setScalar(i ? 1.02 : 1.16); v.root.position.set(X[i], Y[i] - 0.36, 0); P.g.add(v.root); return v; }); }
+    P.t += dt; const T = P.t; P.v.forEach((v, i) => { const hop = Math.abs(Math.sin(T * (i ? 3.4 : 5) + i)) * (i ? 0.12 : 0.42), land = Math.max(0, 1 - hop * 9) * (i ? 0.04 : 0.1); v.tilt.position.y = hop; v.tilt.scale.set(1 + land, 1 - land, 1 + land); v.face(i && Math.sin(T * 0.8 + i * 2) > 0.2 ? 'ok' : 'happy'); v.eyes.scale.y = v.mood === 'ok' && (T + i) % 2.7 < 0.13 ? 0.1 : 1; v.head.rotation.z = Math.sin(T * (i ? 2 : 5) + i) * 0.12; v.root.rotation.y = 0.12 - X[i] * 0.06 + Math.sin(T * 0.9 + i) * 0.16; v.turn(Math.sin(T * 5 + i) * 0.6); if (v.tail) v.tail.rotation.y = Math.sin(T * 13) * 0.5; });
+    P.wait -= dt; if (P.wait <= 0) { P.wait = 0.3; for (const s of [-1, 1]) P.bits.burst({ x: s * 4.3, y: 0, z: -1 }, 7, ['#ff5a4d', '#ffd84a', '#5fd0ff', '#8be36a', '#ff7ac0'], 2.6, 0, 0); } P.bits.step(dt);
+    P.cam.aspect = aspect; P.cam.position.set(Math.sin(T * 0.25) * 0.7, 3.6, 17.5); P.cam.lookAt(0, 2.5, 0); P.cam.setViewOffset(1000, 1000, 235, 0, 1000, 1000); P.cam.aspect = aspect; P.cam.updateProjectionMatrix(); return { scene: P.scene, cam: P.cam, r: [0, 0, 1, 1] };
   }
   shots(list: Pick[], rects: Map<number, [number, number, number, number]>, env: THREE.Texture, aspect: number, dt: number): Shot[] {
     this.t += dt; const out: Shot[] = [];

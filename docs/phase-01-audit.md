@@ -171,3 +171,21 @@ Thời gian vẽ một khung hình, 4 người, 1920×1080, M1 Pro, đo bằng `
 - `render/materials.ts`: 10 chất liệu trong một shader, bóng thật cho xe, xe nhận bóng của cảnh.
 - Bóng tiếp xúc giữa các khối và dưới chân nhà, cây, sạp. Tây Bắc chưa có vì đất dốc.
 - Hết lóa trắng ở lề đường; metro không còn để lại bóng đứng yên; lửa mờ dần khi sát camera.
+
+## 8. Đã làm: các phần còn lại và Phase 02 (25/12/2026)
+
+| Đường, 4 người | Ban đầu | Sau 7a+3 | Hiện tại |
+|---|---|---|---|
+| Sài Gòn | 9,1 ms | 4,2 ms | 5,0 ms |
+| Bến Thành | 13,9 ms | 6,7 ms | 7,3 ms |
+| Hội An | 12,0 ms | 4,9 ms | 5,1 ms |
+| Miền Tây | 12,2 ms | 7,0 ms | 7,6 ms |
+| Tây Bắc | 10,7 ms | 5,3 ms | 5,7 ms |
+
+- **Nhân vật:** 5 nét mặt, tay cầm lái, đuôi đung đưa, bánh xe và biển số riêng.
+- **Cảnh quan (Phase 02):** cây chuối, tre, dừa nước, bụi, đá, hoa dại; nhà phố nhiều kiểu có biển hiệu; ruộng chín, non và ngập nước; mây, nước và mặt đường vẽ lại; bụi, lá, đom đóm bay; bảng màu riêng cho từng vùng.
+- **Camera:** phim giới thiệu đường (bỏ qua được), nghiêng khi vào cua (tắt được), quay ra trước mặt khi về đích.
+- **Giao diện:** font Baloo 2, hình vật phẩm 3D thay emoji, bục trao giải 3D, màn tải bằng ảnh đường đua. Mã giao diện vẫn nằm trong `main.ts`, chưa tách thư mục `ui/`.
+- **Tối ưu:** vật ở xa không vẽ. Chưa làm: mức chất lượng Thấp/Vừa/Cao tự chọn và dựng cảnh theo từng phần.
+- **App iOS:** giữ nguyên giao diện, chỉ cập nhật ảnh nhân vật, xe và đường đua.
+- **Chưa thử:** iPhone thật, máy M1 thường, tai nghe thử âm thanh.

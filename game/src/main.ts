@@ -5,8 +5,8 @@ import { TRACKS, trackById } from './sim/track.ts';
 import { CHARACTERS, charById, type CharId } from './sim/characters.ts';
 import { KARTS, STATS, kartById, mix, type KartId } from './sim/karts.ts';
 import { Stage } from './render/stage.ts';
-import { ITEMS } from './sim/items.ts';
-import { View, TIER } from './render/view.ts';
+import { ITEMS, ITEM_IDS } from './sim/items.ts';
+import { View, TIER, FLY_T } from './render/view.ts';
 import { GRADES } from './render/world.ts';
 import { NEUTRAL, Post, type Shot } from './render/soft.ts';
 import { makeKart } from './render/animals.ts';
@@ -28,8 +28,12 @@ const post = new Post(renderer);
 interface Player { slot: number; id: string; name: string; char: CharId; kart: KartId; /** 0 chọn tay đua, 1 chọn xe, 2 xong */ step: number; conn: boolean; x: number; b: number; latch: number; last: number; ping: number; sent: string }
 const KB = 4, players = new Map<number, Player>();
 const store = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) ?? '{}') }; } catch { return d; } };
+const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* bộ nhớ bị chặn hoặc đầy thì thôi */ } };
 const cfg: Cfg = store('duaxega:cfg', { mode: 'quick', track: 'saigon', diff: 'normal' }); if (!TRACKS.some((t) => t.id === cfg.track)) cfg.track = TRACKS[0].id;
-const saveCfg = () => localStorage.setItem('duaxega:cfg', JSON.stringify(cfg));
+/** Tuỳ chọn riêng của máy này */
+const prefs = store('duaxega:prefs', { roll: true }), setRoll = (v: boolean) => { prefs.roll = v; save('duaxega:prefs', prefs); if (view) view.tilt = v; };
+let fly = 0; // số giây còn lại của phim giới thiệu đường đua, trận chưa chạy
+const saveCfg = () => save('duaxega:cfg', cfg);
 const list = () => [...players.values()].sort((a, b) => a.slot - b.slot);
 const nameOf = (p: Player) => p.name || (p.slot === KB ? 'Bàn phím' : `Người chơi ${p.slot + 1}`);
 let phase: PubState['phase'] = 'lobby', race: Race, view: View, demo = true, room = { code: '', url: '' }, acc = 0;
@@ -71,7 +75,7 @@ function command(p: Player, k: string, v: string) {
   else if (k === 'pause' && phase === 'race' && !loading) return setPause(true);
   else if (host) {
     if (k === 'mode' && MODES.some(([i]) => i === v)) { const was = demoKey(); cfg.mode = v as Cfg['mode']; if (phase === 'lobby' && was !== demoKey()) startDemo(); } else if (k === 'track' && TRACKS.some((t) => t.id === v)) { cfg.track = v; if (phase === 'lobby') startDemo(); } else if (k === 'diff' && DIFFS.some(([i]) => i === v)) cfg.diff = v as Cfg['diff'];
-    else if (k === 'start' && phase === 'lobby') return begin(); else if (k === 'resume' && phase === 'pause') return setPause(false); else if (k === 'next' && phase === 'results') return next(); else if (k === 'lobby') return toLobby(); else if (k === 'restart' && phase === 'pause') return startRace();
+    else if (k === 'start' && phase === 'lobby') return begin(); else if (k === 'resume' && phase === 'pause') return setPause(false); else if (k === 'next' && phase === 'results') return next(); else if (k === 'lobby') return toLobby(); else if (k === 'restart' && phase === 'pause') return startRace(false);
     saveCfg();
   }
   refresh();
@@ -86,7 +90,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') snd.mute(); if (e.code === 'KeyF') void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
   if (e.code === 'KeyK' && phase === 'lobby') return toggleKb(); const kb = players.get(KB); if (phase === 'lobby' && kb && kbPick(kb, e.code)) { e.preventDefault(); return; }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (phase === 'race' && !loading) setPause(true); else if (phase === 'pause') setPause(false); }
-  if (e.code === 'Enter') { if (phase === 'lobby') begin(); else if (phase === 'results') next(); }
+  if (e.code === 'Enter') { if (phase === 'race' && fly > 0) skipFly(); else if (phase === 'lobby') begin(); else if (phase === 'results') next(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); addEventListener('pointerdown', () => snd.unlock());
 function toggleKb() { if (players.has(KB)) players.delete(KB); else if (players.size < 4) { const used = new Set(list().map((q) => q.char)); players.set(KB, { slot: KB, id: 'kb', name: '', char: CHARACTERS.find((c) => !used.has(c.id))!.id, kart: 'guoc', step: 0, conn: true, x: 0, b: 0, latch: 0, last: 0, ping: 0, sent: '' }); } refresh(); }
@@ -100,35 +104,43 @@ function readKb() { const p = players.get(KB); if (!p) return; const h = (...c: 
 
 // ---------- Cuộc đua ----------
 const kartOf = (p: Player): Kart | undefined => (demo ? undefined : race?.karts.find((k) => k.e.human && k.e.slot === p.slot));
-function build(r: Race) { view?.dispose(); race = r; view = new View(r, renderer); post.bloom.strength = view.world.th === 'hoian' ? 0.2 : 0.3; renderer.toneMappingExposure = view.world.look.exposure; renderer.shadowMap.needsUpdate = true; acc = 0; }
+function build(r: Race) { view?.dispose(); race = r; view = new View(r, renderer); view.tilt = prefs.roll; post.bloom.strength = view.world.th === 'hoian' ? 0.2 : 0.3; renderer.toneMappingExposure = view.world.look.exposure; renderer.shadowMap.needsUpdate = true; acc = 0; }
 let botOff = 0; // đổi dàn máy mỗi lần xuất phát, giữ nguyên trong một giải đấu
 const bots = (used: Set<string>, n: number): Entrant[] => CHARACTERS.map((_, i) => CHARACTERS[(i + botOff) % 12]).filter((c) => !used.has(c.id)).slice(0, n).map((c) => ({ char: c.id, kart: KARTS[(CHARACTERS.indexOf(c) * 3 + 1) % KARTS.length].id, human: false, slot: -1, name: c.name }));
 const demoKey = () => (cfg.mode === 'rice' ? 'rice' : cfg.track);
 function startDemo() { demo = true; build(new Race({ mode: cfg.mode === 'rice' ? 'rice' : 'race', track: trackById(cfg.track), laps: 99, diff: 'normal', seed: 5, entrants: bots(new Set(), 8) })); race.time = -0.05; huds.replaceChildren(); snd.play('menu'); }
 const allReady = () => players.size > 0 && list().every((p) => p.step === 2);
 function begin() { if (!allReady() || loading) return; botOff = Math.floor(Math.random() * 12); cup = cfg.mode === 'cup' ? { i: 0, pts: new Map() } : null; startRace(); }
-function startRace() {
-  const ps = list(), used = new Set<string>(ps.map((p) => p.char)), def = cup ? TRACKS[cup.i] : trackById(cfg.track); phase = 'race'; loading = true; acc = 0; ui.replaceChildren(el('div', 'load', 'Đang dựng đường đua…')); publish();
+/** Rèm mở khi chuyển cảnh, chỉ là hình phủ nên không làm chậm trận */
+function curtain() { const c = el('div', 'curtain'); c.addEventListener('animationend', (e) => { if (e.pseudoElement === '::before') c.remove(); }); setTimeout(() => c.remove(), 1200); document.body.append(c); }
+const raceName = () => (cfg.mode === 'rice' ? { name: 'Giành Lúa', desc: 'Hai phút trong sân rơm, ai giữ nhiều bông lúa vàng nhất thì thắng' } : cup ? TRACKS[cup.i] : trackById(cfg.track));
+function skipFly() { fly = 0; huds.classList.remove('hide'); ui.replaceChildren(); curtain(); }
+function startFly() { fly = FLY_T; huds.classList.add('hide'); const n = raceName(), d = el('div', '', ...(cup ? [el('small', '', `Chặng ${cup.i + 1}/${TRACKS.length}`)] : []), el('b', '', n.name), el('span', '', n.desc)); ui.replaceChildren(el('div', 'fly', d, el('p', '', 'Bấm ĐỒ hoặc phím cách để bỏ qua'))); }
+function startRace(intro = true) {
+  const ps = list(), used = new Set<string>(ps.map((p) => p.char)), def = cup ? TRACKS[cup.i] : trackById(cfg.track); phase = 'race'; loading = true; acc = 0; fly = 0; { const n = raceName(), l = el('div', 'load'); if (cfg.mode !== 'rice') l.append(pic('tracks', def.id)); l.append(el('div', '', el('b', '', n.name), 'Đang dựng đường đua…', el('i'))); ui.replaceChildren(l); } publish();
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (phase !== 'race') { loading = false; return; }
     demo = false; loading = false; build(new Race({ mode: cfg.mode === 'rice' ? 'rice' : 'race', track: def, laps: 3, diff: cfg.diff, seed: (Math.random() * 1e9) | 0, entrants: [...bots(used, 8 - ps.length), ...ps.map((p) => ({ char: p.char, kart: p.kart, human: true, slot: p.slot, name: nameOf(p) }))] }));
-    for (const p of ps) { p.sent = ''; p.latch = 0; kartOf(p)!.auto = !p.conn; } makeHuds(); ui.replaceChildren(); last = performance.now(); snd.play(cfg.mode === 'rice' ? 'arena' : def.theme);
+    for (const p of ps) { p.sent = ''; p.latch = 0; kartOf(p)!.auto = !p.conn; } makeHuds(); ui.replaceChildren(); if (intro) startFly(); else huds.classList.remove('hide'); curtain(); last = performance.now(); snd.play(cfg.mode === 'rice' ? 'arena' : def.theme);
   }));
 }
 function setPause(on: boolean) {
-  phase = on ? 'pause' : 'race'; ui.replaceChildren(); if (on) { const row = el('div', 'row'); row.append(btn('Chơi tiếp', true, () => setPause(false)), btn('Đua lại', false, startRace), btn('Về phòng chờ', false, toLobby)); ui.append(el('div', 'panel', el('div', 'card', el('h2', '', 'Tạm dừng'), row))); snd.engines([]); } publish();
+  for (const p of players.values()) p.sent = ''; // tay cầm dựng lại nút sau khi tạm dừng nên cần gửi lại món đồ đang giữ
+  phase = on ? 'pause' : 'race'; ui.replaceChildren(); if (on) { const row = el('div', 'row'); row.append(btn('Chơi tiếp', true, () => setPause(false)), btn('Đua lại', false, () => startRace(false)), btn('Về phòng chờ', false, toLobby)); const opt = el('div', 'row opt'), tg = () => opt.replaceChildren(btn(`Nghiêng khung hình khi cua: ${prefs.roll ? 'bật' : 'tắt'}`, false, () => { setRoll(!prefs.roll); tg(); }), btn(`Âm thanh: ${snd.muted ? 'tắt' : 'bật'}`, false, () => { snd.mute(); tg(); })); tg(); ui.append(el('div', 'panel', el('div', 'card', el('h2', '', 'Tạm dừng'), row, opt))); snd.engines([]); } else if (fly > 0) { const f = fly; startFly(); fly = f; } publish();
 }
-function toLobby() { phase = 'lobby'; cup = null; for (const p of list()) { if (!p.conn) { players.delete(p.slot); tx({ t: 'drop', s: p.slot }); } } snd.engines([]); startDemo(); refresh(); }
-function next() { if (cup && cup.i < TRACKS.length - 1) { cup.i++; startRace(); } else if (cup) toLobby(); else startRace(); }
+function toLobby() { phase = 'lobby'; cup = null; fly = 0; huds.classList.remove('hide'); curtain(); for (const p of list()) { if (!p.conn) { players.delete(p.slot); tx({ t: 'drop', s: p.slot }); } } snd.engines([]); startDemo(); refresh(); }
+function next() { if (cup && cup.i < TRACKS.length - 1) { cup.i++; startRace(); } else if (cup) toLobby(); else startRace(false); }
+let podium: { char: CharId; color: string }[] = [];
 const portrait = (c: string) => { const i = el('img') as HTMLImageElement; i.src = asset(`chars/${c}.png`); i.alt = ''; return i; };
 const fmt = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 function results() {
   acc = 0; // khung hình bị khựng để dư bước, không xóa thì điểm bị cộng lặp
-  phase = 'results'; snd.engines([]); snd.play('menu'); const card = el('div', 'card'), last_ = !!cup && cup.i === TRACKS.length - 1, key = (k: Kart) => k.e.char;
+  phase = 'results'; snd.engines([]); snd.play('menu'); huds.replaceChildren(); curtain(); const card = el('div', 'card'), last_ = !!cup && cup.i === TRACKS.length - 1, key = (k: Kart) => k.e.char;
   if (cup) race.order.forEach((k, i) => cup!.pts.set(key(k), (cup!.pts.get(key(k)) ?? 0) + PTS[i])); const ord = cup ? [...race.order].sort((a, b) => cup!.pts.get(key(b))! - cup!.pts.get(key(a))!) : race.order;
-  card.append(el('h2', '', cup ? (last_ ? `🏆 Vô địch: ${ord[0].e.name}` : `Giải đấu: chặng ${cup.i + 1}/${TRACKS.length}`) : `🏁 ${ord[0].e.name} về nhất!`));
-  ord.forEach((k, i) => { const r = el('div', 'res' + (k.e.human ? ' me' : ''), el('span', '', `${i + 1}`), portrait(k.e.char), el('span', '', k.e.name), el('span', '', race.mode === 'rice' ? `${k.rice} bông` : k.finished ? fmt(k.finished) : '—'), el('span', 'pt', cup ? `${cup.pts.get(key(k))} đ` : '')); if (k.e.human) r.style.setProperty('--c', SLOT_COLORS[k.e.slot]); card.append(r); });
-  const row = el('div', 'row'); row.append(btn(cup ? (last_ ? 'Kết thúc' : 'Chặng tiếp theo') : 'Đua lại', true, next), btn('Về phòng chờ', false, toLobby)); card.append(row); ui.replaceChildren(el('div', 'panel', card)); publish();
+  card.append(el('h2', '', cup ? (last_ ? `Vô địch: ${ord[0].e.name}` : `Giải đấu: chặng ${cup.i + 1}/${TRACKS.length}`) : `${ord[0].e.name} về nhất!`));
+  podium = ord.slice(0, 3).map((k) => ({ char: k.e.char, color: k.e.human ? SLOT_COLORS[k.e.slot] : '#8d86a0' }));
+  ord.forEach((k, i) => { const r = el('div', 'res' + (k.e.human ? ' me' : ''), el('span', '', `${i + 1}`), portrait(k.e.char), el('span', '', k.e.name), el('span', '', race.mode === 'rice' ? `${k.rice} bông` : k.finished ? fmt(k.finished) : '—'), el('span', 'pt', cup ? `${cup.pts.get(key(k))} đ` : '')); r.style.setProperty('--d', `${0.15 + (ord.length - i) * 0.07}s`); if (k.e.human) r.style.setProperty('--c', SLOT_COLORS[k.e.slot]); card.append(r); });
+  const row = el('div', 'row'); row.append(btn(cup ? (last_ ? 'Kết thúc' : 'Chặng tiếp theo') : 'Đua lại', true, next), btn('Về phòng chờ', false, toLobby)); card.append(row); ui.replaceChildren(el('div', 'panel side2', card)); publish();
 }
 
 // ---------- Phòng chờ ----------
@@ -152,16 +164,17 @@ let liveEl: HTMLElement | null = null;
 function setup(ps: Player[]) {
   const rice = cfg.mode === 'rice', cup = cfg.mode === 'cup', set = (f: () => void) => { const was = demoKey(); f(); saveCfg(); if (demoKey() !== was) startDemo(); refresh(); }, cards = el('div', 'tracks' + (rice ? ' off' : cup ? ' all' : ''));
   TRACKS.forEach((t, i) => { const c = btn('', false, () => set(() => { cfg.track = t.id; if (rice) cfg.mode = 'quick'; })); c.className = 'tk' + (!rice && t.id === cfg.track && !cup ? ' on' : ''); c.append(pic('tracks', t.id), el('b', '', (cup ? `${i + 1}. ` : '') + t.name)); cards.append(c); });
-  const o = el('div', 'opts'), row = (n: string, items: (readonly [string, string])[], cur: string, f: (v: string) => void) => { const r = el('div', 'row', el('span', '', n)); items.forEach(([v, t]) => r.append(btn(t, v === cur, () => set(() => f(v))))); o.append(r); }; row('Chế độ', MODES, cfg.mode, (v) => (cfg.mode = v as Cfg['mode'])); row('Đối thủ', DIFFS, cfg.diff, (v) => (cfg.diff = v as Cfg['diff']));
+  const o = el('div', 'opts'), row = (n: string, items: (readonly [string, string])[], cur: string, f: (v: string) => void) => { const r = el('div', 'row', el('span', '', n)); items.forEach(([v, t]) => r.append(btn(t, v === cur, () => set(() => f(v))))); o.append(r); }; row('Chế độ', MODES, cfg.mode, (v) => (cfg.mode = v as Cfg['mode'])); row('Đối thủ', DIFFS, cfg.diff, (v) => (cfg.diff = v as Cfg['diff'])); row('Khung hình', [['1', 'Nghiêng khi cua'], ['0', 'Luôn thẳng']], prefs.roll ? '1' : '0', (v) => setRoll(v === '1'));
   const def = trackById(cfg.track), len = race.track ? Math.round(race.track.len / 10) * 10 : 0, up = race.track ? Math.max(...race.track.samples.map((p) => p.y)) - Math.min(...race.track.samples.map((p) => p.y)) : 0;
   liveEl = el('div', 'live'); if (!rice) liveEl.append(mapSvg()); liveEl.append(el('div', 'cap', el('b', '', rice ? 'Giành Lúa' : def.name), el('span', '', rice ? 'Hai phút trong sân rơm, ai giữ nhiều bông lúa vàng nhất thì thắng' : def.desc)));
   const go = btn('XUẤT PHÁT', false, begin), kb = players.get(KB), side = el('div', 'right', o); go.className = 'go'; side.append(el('p', '', cup ? 'Đua lần lượt cả 5 vùng miền, cộng điểm tìm nhà vô địch.' : rice ? 'Trúng đòn là rơi lúa!' : `3 vòng, mỗi vòng ${len} m${up > 3 ? `, chênh cao ${Math.round(up)} m` : ''}.`));
   side.append(el('div', 'who', ...ps.map((p) => { const d = el('div', '', pic('chars', p.char), el('span', '', nameOf(p))); d.style.setProperty('--c', SLOT_COLORS[p.slot]); return d; }))); const f = el('div', 'fin', go); if (kb) f.append(btn('Đổi xe', false, () => command(kb, 'back', ''))); side.append(f); if (ps.length < 4) side.append(qrBox(true));
   return el('div', 'setup', cards, liveEl, side);
 }
+const logo = () => { let n = 0; const h = el('h1', 'logo', ...['ĐUA', 'XE', 'GÀ'].map((w) => el('span', '', ...[...w].map((c) => { const i = el('i', '', c); i.style.setProperty('--r', `${[-5, 3, -2, 4, -4, 5, -3][n]}deg`); i.style.setProperty('--d', `${n++ * 0.07}s`); return i; })))); h.setAttribute('aria-label', 'Đua Xe Gà'); return h; };
 function lobby() {
   liveEl = null;
-  const ps = list(); cardEls.clear(); if (!ps.length) { rectsOf.clear(); const k = btn('Chơi bằng bàn phím', false, toggleKb); k.className = 'go'; ui.replaceChildren(el('div', 'hello', el('div', '', el('h1', '', 'ĐUA XE GÀ'), el('p', '', 'Mỗi người một iPhone, cả nhà chung một màn hình'), k), qrBox(false))); return; }
+  const ps = list(); cardEls.clear(); if (!ps.length) { rectsOf.clear(); const k = btn('Chơi bằng bàn phím', false, toggleKb); k.className = 'go'; ui.replaceChildren(el('div', 'hello', el('div', '', logo(), el('p', '', 'Mỗi người một iPhone, cả nhà chung một màn hình'), k), qrBox(false))); return; }
   // Mỗi người một ô riêng, như lúc đua
   const wrap = el('div', `panes n${ps.length}`);
   for (const p of ps) {
@@ -183,9 +196,9 @@ interface Hud { k: Kart; root: HTMLElement; q: Record<string, HTMLElement>; g: C
 let hs: Hud[] = [], big: HTMLElement;
 const rects = (n: number): [number, number, number, number][] => n <= 1 ? [[0, 0, 1, 1]] : n === 2 ? [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]] : [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]];
 function makeHuds() {
-  const ks = list().map((p) => kartOf(p)!), R = rects(ks.length); huds.replaceChildren(); hs = ks.map((k, i) => {
-    const root = el('div', 'hud'), q: Record<string, HTMLElement> = {}; for (const n of ['rk', 'lp', 'it', 'sp', 'dr', 'nm', 'msg', 'warn']) { q[n] = el('div', n + (n === 'it' ? '' : ' st')); root.append(q[n]); } q.bar = el('i'); q.dr.append(q.bar); q.nm.textContent = k.e.name; root.style.setProperty('--c', SLOT_COLORS[k.e.slot]); q.nm.hidden = ks.length < 2;
-    const c = document.createElement('canvas'); c.width = c.height = 240; root.append(c); const [x, y, w, h] = R[i]; Object.assign(root.style, { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', fontSize: h * (ks.length === 1 ? 2.5 : 3.3) + 'vh', boxShadow: ks.length > 1 ? 'inset 0 0 0 .18em #1b1428' : '' }); huds.append(root); return { k, root, q, g: c.getContext('2d')!, msg: 0, v: {} };
+  const ks = list().map(kartOf).filter((k) => !!k), R = rects(ks.length); huds.replaceChildren(); hs = ks.map((k, i) => {
+    const root = el('div', 'hud'), q: Record<string, HTMLElement> = {}; root.append(el('div', 'wind')); for (const n of ['rk', 'lp', 'it', 'sp', 'dr', 'nm', 'msg', 'warn']) { q[n] = el('div', n + (n === 'lp' || n === 'sp' ? ' pill' : n === 'msg' || n === 'warn' ? ' st' : '')); root.append(q[n]); } q.bar = el('i'); q.dr.append(q.bar); q.nm.textContent = k.e.name; root.style.setProperty('--c', SLOT_COLORS[k.e.slot]); q.nm.hidden = ks.length < 2;
+    const c = document.createElement('canvas'); c.width = c.height = 240; root.append(el('div', 'mp', c)); const [x, y, w, h] = R[i]; Object.assign(root.style, { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', fontSize: h * (ks.length === 1 ? 2.5 : 3.3) + 'vh', boxShadow: ks.length > 1 ? 'inset 0 0 0 .18em #1b1428' : '' }); huds.append(root); return { k, root, q, g: c.getContext('2d')!, msg: 0, v: {} };
   });
   if (ks.length === 3) { const c = document.createElement('canvas'); c.width = c.height = 480; const root = el('div', 'hud', c); Object.assign(root.style, { left: '50%', top: '50%', width: '50%', height: '50%', background: '#1b1428' }); Object.assign(c.style, { inset: '5% auto auto 50%', transform: 'translateX(-50%)', height: '90%', width: 'auto' }); huds.append(root); extra = c.getContext('2d')!; } else extra = null;
   big = el('div', 'big'); huds.append(big);
@@ -193,20 +206,23 @@ function makeHuds() {
 let extra: CanvasRenderingContext2D | null = null;
 const set = (h: Hud, n: string, v: string) => { if (h.v[n] !== v) { h.v[n] = v; h.q[n].textContent = v; } };
 function say(h: Hud, t: string, d = 1.4) { h.q.msg.textContent = t; h.q.msg.classList.remove('in'); void h.q.msg.offsetWidth; h.q.msg.classList.add('in'); h.msg = d; }
+const faces = new Map<string, HTMLImageElement>(), face = (c: string) => faces.get(c) ?? faces.set(c, portrait(c)).get(c)!;
 function mini(g: CanvasRenderingContext2D, me: Kart | null) {
   const S = g.canvas.width, m = view.world.mini, [a, b, c, d] = m.box, sc = (S * 0.84) / Math.max(b - a, d - c), X = (x: number) => S / 2 - (x - (a + b) / 2) * sc, Y = (z: number) => S / 2 - (z - (c + d) / 2) * sc; g.clearRect(0, 0, S, S); g.lineJoin = 'round';
   g.beginPath(); if (m.path.length) m.path.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); else g.arc(S / 2, S / 2, 56 * sc, 0, 7); g.closePath(); g.strokeStyle = '#2a1a3a'; g.lineWidth = S * 0.07; g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = S * 0.04; g.stroke();
-  for (const k of [...race.order].reverse()) { g.beginPath(); g.arc(X(k.x), Y(k.z), S * (k === me ? 0.052 : 0.034), 0, 7); g.fillStyle = k.e.human ? SLOT_COLORS[k.e.slot] : '#8d86a0'; g.fill(); g.strokeStyle = k === me ? '#ffe27a' : '#2a1a3a'; g.lineWidth = S * 0.014; g.stroke(); }
+  if (m.path.length) { const [[x0, z0], [x1, z1]] = m.path; g.save(); g.translate(X(x0), Y(z0)); g.rotate(Math.atan2(-(z1 - z0), -(x1 - x0))); g.fillStyle = '#e2452f'; g.fillRect(-S * 0.012, -S * 0.045, S * 0.024, S * 0.09); g.restore(); }
+  for (const k of [...race.order].sort((p, q) => +(p === me) - +(q === me) || +p.e.human - +q.e.human)) { const r = S * (k === me ? 0.082 : k.e.human ? 0.066 : 0.032), x = X(k.x), y = Y(k.z); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = k.e.human ? SLOT_COLORS[k.e.slot] : '#8d86a0'; g.fill(); g.strokeStyle = k === me ? '#ffe27a' : '#2a1a3a'; g.lineWidth = S * 0.016; g.stroke(); const f = k.e.human && face(k.e.char); if (f && f.complete && f.naturalWidth) { const w = f.naturalWidth, z = r * 1.15; g.drawImage(f, w * 0.19, w * 0.06, w * 0.62, w * 0.56, x - z, y - z * 0.95, z * 2, z * 1.8); } }
 }
+const root = (h: Hud) => h.root;
 let frame = 0;
 function updateHud(dt: number) {
   frame++; hs.forEach((h, i) => {
-    const k = h.k, q = h.q, rice = race.mode === 'rice'; const rk = `${k.rank}`; if (h.v.rk !== rk) { h.v.rk = rk; q.rk.replaceChildren(rk, el('small', '', `/${race.karts.length}`)); }
-    set(h, 'lp', rice ? `🌾 ${k.rice}   ⏱ ${Math.max(0, Math.ceil(race.left))}` : `Vòng ${Math.min(race.laps, Math.max(1, k.lap + 1))}/${race.laps}  ${fmt(Math.max(0, k.finished || race.time))}`);
+    const k = h.k, q = h.q, rice = race.mode === 'rice'; const rk = `${k.rank}`; if (h.v.rk !== rk) { const first = !h.v.rk; h.v.rk = rk; q.rk.className = `rk p${Math.min(4, k.rank)}`; void q.rk.offsetWidth; if (!first) q.rk.classList.add('chg'); q.rk.replaceChildren(el('b', '', rk), el('small', 'st', `/${race.karts.length}`)); } root(h).classList.toggle('bst', k.boost > 0 && !k.finished);
+    const a0 = rice ? `${k.rice}` : `Vòng ${Math.min(race.laps, Math.max(1, k.lap + 1))}/${race.laps}`, b0 = rice ? `còn ${Math.max(0, Math.ceil(race.left))} giây` : fmt(Math.max(0, k.finished || race.time)); if (h.v.lp !== a0) { h.v.lp = a0; q.lp.replaceChildren(...(rice ? [pic('items', 'lua')] : []), el('b', '', a0), el('span', '', b0)); } else q.lp.lastElementChild!.textContent = b0;
     const sp = `${Math.round(Math.abs(k.v) * 3.2)}`; if (h.v.sp !== sp) { h.v.sp = sp; q.sp.replaceChildren(sp, el('small', '', ' km/h')); }
-    const it = k.roll > 0 ? Object.values(ITEMS)[Math.floor(race.time * 12) % 6].icon : k.item ? ITEMS[k.item].icon + (k.itemN > 1 ? `|${k.itemN}` : '') : ''; if (h.v.it !== it) { h.v.it = it; const [a, n] = it.split('|'); q.it.replaceChildren(...(a ? [el('span', '', a)] : []), ...(n ? [el('b', 'st', '×' + n)] : [])); } q.it.classList.toggle('roll', k.roll > 0);
+    const it = k.roll > 0 ? ITEM_IDS[Math.floor(race.time * 12) % 6] : k.item ? k.item + (k.itemN > 1 ? `|${k.itemN}` : '') : ''; if (h.v.it !== it) { h.v.it = it; const [a, n] = it.split('|'); q.it.classList.toggle('has', !!k.item); q.it.replaceChildren(...(a ? [pic('items', a)] : []), ...(n ? [el('b', 'st', '×' + n)] : [])); } q.it.classList.toggle('roll', k.roll > 0);
     q.dr.style.opacity = k.drifting ? '1' : '0'; q.bar.style.width = Math.min(100, (k.charge / DRIFT_T[2]) * 100) + '%'; q.bar.style.background = TIER[k.tier];
-    if (h.msg > 0 && (h.msg -= dt) <= 0) q.msg.textContent = ''; const wrong = race.track && !k.finished && k.v > 6 && Math.cos(k.h - race.track.at(k.loc.i).h) < -0.4, p = players.get(k.e.slot); set(h, 'warn', p && !p.conn ? 'Mất kết nối, máy lái giúp…' : wrong ? '⚠ Ngược chiều!' : '');
+    if (h.msg > 0 && (h.msg -= dt) <= 0) q.msg.textContent = ''; const wrong = race.track && !k.finished && k.v > 6 && Math.cos(k.h - race.track.at(k.loc.i).h) < -0.4, p = players.get(k.e.slot); set(h, 'warn', p && !p.conn ? 'Mất kết nối, máy lái giúp…' : wrong ? 'Ngược chiều!' : '');
     if ((frame + i) % 4 === 0) mini(h.g, k);
   }); if (extra && frame % 4 === 0) mini(extra, null);
 }
@@ -214,9 +230,9 @@ const FEEL: Record<string, string> = { hit: 'hit', wall: 'wall', bump: 'wall', b
 function pump() {
   for (const e of race.evs) {
     if (demo) { view.event(e); continue; } view.event(e); const h = hs.find((q) => q.k.id === e.k); snd.event(e, !!h);
-    if (e.t === 'count' || e.t === 'go') { big.replaceChildren(el('span', 'st', e.t === 'go' ? 'CHẠY!' : `${e.v}`)); if (e.t === 'go') setTimeout(() => big.replaceChildren(), 800); tx({ t: 'all', m: { t: 'f', k: e.t, v: e.v } }); }
+    if (e.t === 'count' || e.t === 'go') { big.replaceChildren(el('span', e.t === 'go' ? 'st g' : 'st', e.t === 'go' ? 'CHẠY!' : `${e.v}`)); if (e.t === 'go') setTimeout(() => big.replaceChildren(), 800); tx({ t: 'all', m: { t: 'f', k: e.t, v: e.v } }); }
     if (!h) continue; const f = FEEL[e.t]; if (f) to(h.k.e.slot, { t: 'f', k: f, v: Math.round(e.v * 100) / 100 });
-    if (e.t === 'lap') { say(h, e.v === race.laps ? 'VÒNG CUỐI!' : `Vòng ${e.v}`); if (e.v === race.laps) snd.fast = 1.14; } else if (e.t === 'finish') say(h, e.v === 1 ? '🏆 VỀ NHẤT!' : `Hạng ${e.v}`, 9); else if (e.t === 'draft') say(h, 'Núp gió!', 0.8); else if (e.t === 'block') say(h, 'Đỡ được!', 0.8); else if (e.t === 'item' && e.id) say(h, ITEMS[e.id].name, 0.9);
+    if (e.t === 'lap') { say(h, e.v === race.laps ? 'VÒNG CUỐI!' : `Vòng ${e.v}`); if (e.v === race.laps) snd.fast = 1.14; } else if (e.t === 'finish') say(h, e.v === 1 ? 'VỀ NHẤT!' : `Hạng ${e.v}`, 9); else if (e.t === 'draft') say(h, 'Núp gió!', 0.8); else if (e.t === 'block') say(h, 'Đỡ được!', 0.8); else if (e.t === 'item' && e.id) say(h, ITEMS[e.id].name, 0.9);
   }
   race.evs = [];
 }
@@ -226,17 +242,20 @@ let last = performance.now(), avg = 1 / 60, scale = 1, slow = 0; const stats = {
 function size() { const w = innerWidth, h = innerHeight; const pr = Math.min(devicePixelRatio, 1.75, Math.sqrt(3.6e6 / (w * h))) * scale; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.size(w, h, pr); } addEventListener('resize', size); size();
 const STEP = 1 / 60; let benching = false;
 function loop(now: number) {
-  requestAnimationFrame(loop); if (!race || benching) return; const raw = Math.min(0.1, (now - last) / 1000); last = now; const run = !loading && (phase === 'race' || demo), dt = run ? raw : 0;
+  requestAnimationFrame(loop); if (!race || benching) return; const raw = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; const run = !loading && (phase === 'race' || demo), dt = run ? raw : 0;
   avg += (raw - avg) * 0.05; stats.fps = 1 / avg; slow = avg > 1 / 48 ? slow + raw : 0; if (slow > 2.5 && !document.hidden && (post.samples > 2 || scale > 0.55)) { /* máy đuối: giảm khử răng cưa trước, rồi mới giảm độ nét */ if (post.samples > 2) post.samples = 2; else scale *= 0.85; slow = 0; avg = 1 / 60; size(); }
   acc += dt; readKb();
+  if (fly > 0 && phase === 'race' && !loading) { acc = 0; fly -= raw; for (const p of players.values()) { if ((p.b | p.latch) & (BIT.item | BIT.drift)) fly = 0; p.latch = 0; } if (fly <= 0) skipFly(); }
   while (acc >= STEP) {
     acc -= STEP; if (!demo) for (const p of players.values()) { const k = kartOf(p); if (!k || k.auto || k.finished) continue; if (p.slot !== KB && now - p.last > 1500) { p.x = 0; p.b = 0; } const b = p.b | p.latch; p.latch = 0; k.inp = { ...noInput(), x: p.x, gas: !!(b & BIT.gas), brake: !!(b & BIT.brake), drift: !!(b & BIT.drift), item: !!(b & BIT.item), look: !!(b & BIT.look) }; }
     race.step(STEP); pump(); if (race.done && !demo) { results(); break; }
   }
   const a = acc / STEP; view.update(dt, a); const W = innerWidth, H = innerHeight, ids = demo ? [race.order[2].id] : hs.map((h) => h.k.id), R = rects(ids.length); renderer.info.autoReset = false; renderer.info.reset();
-  post.grade(phase === 'lobby' && !liveEl && rectsOf.size ? NEUTRAL : GRADES[view.world.th]);
-  const shots = ids.map((id, i) => ({ scene: view.world.scene, cam: view.camera(id, (R[i][2] * W) / (R[i][3] * H), dt, a) as THREE.Camera, r: R[i], pre: () => view.mood(id, R[i][3] * H * renderer.getPixelRatio()) }) as Shot); if (phase === 'lobby' && liveEl) { const b = liveEl.getBoundingClientRect(), r: Shot['r'] = [b.left / W, b.top / H, b.width / W, b.height / H]; if (b.width) { shots[0].cam = view.camera(ids[0], b.width / b.height, 0, a); shots[0].r = r; } } else if (phase === 'lobby' && rectsOf.size) shots.splice(0, 9, ...stage.shots(list().map((p) => ({ slot: p.slot, char: p.char, kart: p.kart, driverOnly: p.step === 0, color: SLOT_COLORS[p.slot], done: p.step === 2 })), rectsOf, view.world.env.texture, W / H, dt)); post.render(shots);
-  if (!demo) { updateHud(dt); if (phase === 'race') snd.engines(hs.map((h) => h.k)); for (const h of hs) { const p = players.get(h.k.e.slot); if (!p) continue; const m = JSON.stringify({ t: 'h', it: h.k.item ? ITEMS[h.k.item].icon : '', n: h.k.itemN, rk: h.k.rank, lp: race.mode === 'rice' ? `${h.k.rice} bông` : `${Math.min(race.laps, Math.max(1, h.k.lap + 1))}/${race.laps}` }); if (m !== p.sent) { p.sent = m; to(p.slot, JSON.parse(m)); } } }
+  post.grade((phase === 'lobby' && !liveEl && rectsOf.size) || phase === 'results' ? NEUTRAL : GRADES[view.world.th]);
+  const shots = ids.map((id, i) => ({ scene: view.world.scene, cam: view.camera(id, (R[i][2] * W) / (R[i][3] * H), dt, a) as THREE.Camera, r: R[i], pre: () => view.mood(id, R[i][3] * H * renderer.getPixelRatio()) }) as Shot); if (phase === 'lobby' && liveEl) { const b = liveEl.getBoundingClientRect(), r: Shot['r'] = [b.left / W, b.top / H, b.width / W, b.height / H]; if (b.width) { shots[0].cam = view.camera(ids[0], b.width / b.height, 0, a); shots[0].r = r; } } else if (phase === 'lobby' && rectsOf.size) shots.splice(0, 9, ...stage.shots(list().map((p) => ({ slot: p.slot, char: p.char, kart: p.kart, driverOnly: p.step === 0, color: SLOT_COLORS[p.slot], done: p.step === 2 })), rectsOf, view.world.env.texture, W / H, dt));
+  if (fly > 0) shots.splice(0, 9, { scene: view.world.scene, ...view.intro(1 - fly / FLY_T, W / H), r: [0, 0, 1, 1] }); else if (phase === 'results') shots.splice(0, 9, stage.podium(podium, view.world.env.texture, W / H, raw));
+  post.render(shots);
+  if (!demo) { updateHud(dt); if (phase === 'race' && fly <= 0) snd.engines(hs.map((h) => h.k)); for (const h of hs) { const p = players.get(h.k.e.slot); if (!p) continue; const m = JSON.stringify({ t: 'h', it: h.k.item ? ITEMS[h.k.item].icon : '', id: h.k.item ?? '', n: h.k.itemN, rk: h.k.rank, lp: race.mode === 'rice' ? `${h.k.rice} bông` : `${Math.min(race.laps, Math.max(1, h.k.lap + 1))}/${race.laps}` }); if (m !== p.sent) { p.sent = m; to(p.slot, JSON.parse(m)); } } }
   stats.ms = performance.now() - now;
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'race' && !loading) setPause(true); });
