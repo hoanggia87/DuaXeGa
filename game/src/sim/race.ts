@@ -2,19 +2,21 @@ import { clamp, damp, wrapAngle, Rng } from './math.ts';
 import { Track, type Loc, type TrackDef } from './track.ts';
 import { charById, type CharId, type Character } from './characters.ts';
 import { kartById, mix, type KartId } from './karts.ts';
-import { rollItem, type ItemId } from './items.ts';
+import { HERD, rollItem, type ItemId } from './items.ts';
 import { botDrive } from './bot.ts';
 
-export interface Input { x: number; gas: boolean; brake: boolean; drift: boolean; item: boolean; look: boolean }
-export const noInput = (): Input => ({ x: 0, gas: false, brake: false, drift: false, item: false, look: false });
+export interface Input { x: number; gas: boolean; brake: boolean; drift: boolean; item: boolean; look: boolean; nitro: boolean }
+export const noInput = (): Input => ({ x: 0, gas: false, brake: false, drift: false, item: false, look: false, nitro: false });
 export type Diff = 'easy' | 'normal' | 'hard';
 export type Mode = 'race' | 'rice';
-export type EvType = 'count' | 'go' | 'hit' | 'wall' | 'bump' | 'boost' | 'tier' | 'item' | 'use' | 'block' | 'lap' | 'finish' | 'land' | 'boom' | 'rice' | 'draft' | 'over' | 'slot';
+export type EvType = 'count' | 'go' | 'hit' | 'wall' | 'bump' | 'boost' | 'tier' | 'item' | 'use' | 'block' | 'lap' | 'finish' | 'land' | 'boom' | 'rice' | 'draft' | 'over' | 'slot' | 'mud' | 'full' | 'nitro';
 export interface Ev { t: EvType; k: number; v: number; x: number; y: number; z: number; id?: ItemId }
 export interface Entrant { char: CharId; kart?: KartId; human: boolean; slot: number; name: string }
 
 export const DRIFT_T = [0.7, 1.5, 2.5];
 const DRIFT_BOOST = [0.6, 1.1, 1.8];
+/** Số giây drift để đầy ống Nitro, và số giây phóng khi xả */
+const NITRO_FILL = 3.2; export const NITRO_T = 2.2;
 const G = 30;
 
 export class Kart {
@@ -24,6 +26,7 @@ export class Kart {
   inp: Input = noInput(); prevItem = false; prevDrift = false; steer = 0;
   loc: Loc = { i: 0, s: 0, d: 0 }; lap = 0; dist = 0; rank = 1; finished = 0;
   drifting = 0; charge = 0; tier = 0; boost = 0; stun = 0; safe = 0; shield = 0; draft = 0; mud = 0;
+  /** Ống Nitro 0..1, và số giây còn đang xả */ nitro = 0; nos = 0; prevNitro = false;
   item: ItemId | null = null; itemN = 0; roll = 0; wallCd = 0; startAt = -9;
   rice = 3; mul = 1; stuck = 0; auto = false;
   // Bot
@@ -37,11 +40,10 @@ export class Kart {
 }
 export interface Coconut { x: number; y: number; z: number; h: number; i: number; owner: number; target: number; life: number }
 export interface Mud { x: number; y: number; z: number; owner: number; t: number }
-export interface Ducks { x: number; y: number; z: number; rx: number; rz: number; w: number; owner: number; t: number }
+export interface Ducks { x: number; y: number; z: number; rx: number; rz: number; w: number; owner: number; t: number; /** loài, thứ tự trong HERD */ kind: number; /** đang ở đoạn nào của đường đi qua lại */ ph: number }
 export interface Box { x: number; y: number; z: number; s: number; d: number; cd: number }
 export interface Rice { x: number; z: number; t: number }
 export const ARENA = { R: 56, obs: [[0, 0, 7], [26, 18, 4], [-26, 18, 4], [26, -18, 4], [-26, -18, 4], [0, 36, 3.2], [0, -36, 3.2]] as [number, number, number][] };
-export const DUCKS_N = 5;
 const DIFF = { easy: { m: 0.87, s: 0.4 }, normal: { m: 0.945, s: 0.7 }, hard: { m: 0.995, s: 0.95 } };
 
 export class Race {
@@ -87,7 +89,7 @@ export class Race {
   hit(k: Kart, dur: number) {
     if (k.safe > 0 || k.finished) return false;
     if (k.shield > 0) { k.shield = 0; k.safe = 1; this.emit('block', k); return false; }
-    k.stun = dur * (k.c.id === 'heo' ? 0.75 : 1); k.safe = k.stun + 1.6; k.drifting = 0; k.charge = 0; k.tier = 0; k.boost = 0;
+    k.stun = dur * (k.c.id === 'heo' ? 0.75 : 1); k.safe = k.stun + 1.6; k.drifting = 0; k.charge = 0; k.tier = 0; k.boost = 0; k.nos = 0;
     this.emit('hit', k);
     if (this.mode === 'rice') {
       const n = Math.min(2, k.rice); k.rice -= n;
@@ -125,7 +127,7 @@ export class Race {
   }
   stepKart(k: Kart, dt: number) {
     const inp = k.inp, t = this.track;
-    for (const f of ['boost', 'safe', 'shield', 'mud', 'wallCd'] as const) if (k[f] > 0) k[f] = Math.max(0, k[f] - dt);
+    for (const f of ['boost', 'safe', 'shield', 'mud', 'nos', 'wallCd'] as const) if (k[f] > 0) k[f] = Math.max(0, k[f] - dt);
     if (k.roll > 0 && (k.roll -= dt) <= 0) {
       const pos = (k.rank - 1) / Math.max(1, this.karts.length - 1), r = rollItem(pos, this.rng); k.item = r.id; k.itemN = r.n; k.useT = this.rng.range(0.8, 4); this.emit('item', k, r.n, r.id);
     }
@@ -133,14 +135,17 @@ export class Race {
     const stunned = k.stun > 0; if (stunned) k.stun = Math.max(0, k.stun - dt);
     const off = !!t && Math.abs(k.loc.d) > t.half + 0.3;
     let max = k.max * (k.bot ? this.pace(k) : 1) * (1 + (this.mode === 'rice' ? -0.22 : 0));
-    if (k.boost > 0) max *= 1.32; else if (off) max *= 0.62;
-    if (k.mud > 0) max *= 0.7;
+    if (k.boost > 0) max *= k.nos > 0 ? 1.42 : 1.32; else if (off) max *= 0.62;
+    if (k.mud > 0) max *= 0.55;
     if (stunned) k.v *= 1 - damp(3.2, dt);
     else if (k.boost > 0 && k.v < max) k.v = Math.min(max, k.v + 46 * dt);
     else if (inp.brake && !k.drifting) k.v = k.v > 0.5 ? Math.max(0, k.v - 44 * dt) : Math.max(-9, k.v - 14 * dt);
     else if (inp.gas) { if (k.v < max) k.v = Math.min(max, k.v + k.acc * dt * (k.v < 0 ? 2 : 1.08 - 0.85 * (k.v / max))); }
     else k.v -= Math.sign(k.v) * Math.min(Math.abs(k.v), 9 * dt);
-    if (k.v > max) k.v += (max - k.v) * damp(off ? 3.5 : 1.6, dt);
+    if (k.v > max) k.v += (max - k.v) * damp(k.mud > 0 ? 5 : off ? 3.5 : 1.6, dt);
+    // Xả Nitro: chỉ bấm được khi ống đầy
+    const fire = inp.nitro && !k.prevNitro; k.prevNitro = inp.nitro;
+    if (fire && k.nitro >= 1 && !stunned && !k.finished) { k.nitro = 0; k.nos = NITRO_T; this.addBoost(k, NITRO_T); this.emit('nitro', k); }
     // Drift
     const press = inp.drift && !k.prevDrift; k.prevDrift = inp.drift;
     if (!stunned) {
@@ -148,6 +153,7 @@ export class Race {
       if (inp.drift && !k.drifting && Math.abs(k.steer) > 0.3 && k.v > 13) { k.drifting = Math.sign(k.steer); k.charge = 0; k.tier = 0; }
       if (k.drifting) {
         if (inp.drift && k.v > 10) {
+          if (!k.air && k.nos <= 0 && k.nitro < 1 && (k.nitro = Math.min(1, k.nitro + (dt * k.drf) / NITRO_FILL)) >= 1) this.emit('full', k);
           if (!k.air) k.charge += dt * k.drf * (0.75 + 0.45 * Math.max(0, k.steer * k.drifting));
           const n = DRIFT_T.filter((q) => k.charge >= q).length; if (n > k.tier) { k.tier = n; this.emit('tier', k, n); }
         } else { if (!inp.drift && k.tier) this.addBoost(k, DRIFT_BOOST[k.tier - 1]); k.drifting = 0; k.charge = 0; k.tier = 0; }
@@ -237,7 +243,7 @@ export class Race {
     return best;
   }
   useItem(k: Kart) {
-    const id = k.item!; this.emit('use', k, 0, id); const fx = Math.sin(k.h), fz = Math.cos(k.h);
+    const id = k.item!, kind = id === 'vit' ? Math.floor(this.rng.next() * HERD.length) : 0; this.emit('use', k, kind, id); const fx = Math.sin(k.h), fz = Math.cos(k.h);
     if (--k.itemN <= 0) k.item = null; else k.useT = 1.5;
     if (id === 'mia') this.addBoost(k, 1.35);
     else if (id === 'non') k.shield = 9;
@@ -246,10 +252,11 @@ export class Race {
     else if (id === 'trong') { this.emit('boom', k, 17); for (const o of this.karts) if (o !== k && (o.x - k.x) ** 2 + (o.z - k.z) ** 2 < 17 * 17) this.hit(o, 1); }
     else if (this.track) {
       const lead = this.order.find((o) => o !== k && !o.finished) ?? k, p = this.track.atS(lead.dist + 42);
-      this.ducks.push({ x: p.x, y: p.y, z: p.z, rx: p.rx, rz: p.rz, w: this.track.half - 1, owner: k.id, t: 0 });
-    } else { const o = this.nearest(k, 200) ?? k, a = o.h, x = o.x + Math.sin(a) * 14, z = o.z + Math.cos(a) * 14; this.ducks.push({ x, y: 0, z, rx: -Math.cos(a), rz: Math.sin(a), w: 6, owner: k.id, t: 0 }); }
+      this.ducks.push({ x: p.x, y: p.y, z: p.z, rx: p.rx, rz: p.rz, w: this.track.half - 1, owner: k.id, t: 0, kind, ph: this.rng.range(0, 6.283) });
+    } else { const o = this.nearest(k, 200) ?? k, a = o.h, x = o.x + Math.sin(a) * 14, z = o.z + Math.cos(a) * 14; this.ducks.push({ x, y: 0, z, rx: -Math.cos(a), rz: Math.sin(a), w: 6, owner: k.id, t: 0, kind, ph: this.rng.range(0, 6.283) }); }
   }
-  duckPos(d: Ducks, i: number) { const u = Math.sin(d.t * 0.75 - i * 0.28) * d.w; return { x: d.x + d.rx * u, z: d.z + d.rz * u }; }
+  /** Con thú đi qua đi lại hết bề ngang đường */
+  duckPos(d: Ducks) { const u = Math.sin(d.t * 0.75 + d.ph) * d.w; return { x: d.x + d.rx * u, z: d.z + d.rz * u }; }
   stepItems(dt: number) {
     this.coconuts = this.coconuts.filter((c) => {
       c.life -= dt; const t = this.track, tg = this.karts[c.target]; let want = c.h;
@@ -262,8 +269,8 @@ export class Race {
       const m = this.muds.findIndex((q) => (q.x - c.x) ** 2 + (q.z - c.z) ** 2 < 4); if (m >= 0) { this.muds.splice(m, 1); return false; }
       return c.life > 0;
     });
-    this.muds = this.muds.filter((m) => { m.t += dt; for (const k of this.karts) if ((k.id !== m.owner || m.t > 1.5) && !k.air && (k.x - m.x) ** 2 + (k.z - m.z) ** 2 < 4.8 && Math.abs(k.y - m.y) < 3) { if (k.safe <= 0) { if (this.hit(k, 0.9)) k.mud = 2; return false; } } return m.t < 45; });
-    this.ducks = this.ducks.filter((d) => { d.t += dt; for (let i = 0; i < DUCKS_N; i++) { const p = this.duckPos(d, i); for (const k of this.karts) if (k.id !== d.owner && k.y - d.y < 1.6 && (k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 3) this.hit(k, 0.8); } return d.t < 9; });
+    this.muds = this.muds.filter((m) => { m.t += dt; for (const k of this.karts) if ((k.id !== m.owner || m.t > 1.5) && !k.air && (k.x - m.x) ** 2 + (k.z - m.z) ** 2 < 4.8 && Math.abs(k.y - m.y) < 3) { /* chỉ chậm lại, không choáng; đang có Nón Lá hoặc vừa trúng đòn thì lướt qua */ if (k.safe <= 0 && k.shield <= 0 && !k.finished) { k.mud = 2; this.emit('mud', k); return false; } } return m.t < 45; });
+    this.ducks = this.ducks.filter((d) => { d.t += dt; const p = this.duckPos(d); for (const k of this.karts) if (k.id !== d.owner && k.y - d.y < 1.6 && (k.x - p.x) ** 2 + (k.z - p.z) ** 2 < HERD[d.kind].hit) this.hit(k, 0.8); return d.t < 9; });
   }
   rankAll() {
     const sc = (k: Kart) => (this.mode === 'rice' ? k.rice * 100 - k.id * 0.01 : k.finished ? 1e7 - k.finished : k.dist);

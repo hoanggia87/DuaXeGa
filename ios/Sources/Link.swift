@@ -4,9 +4,9 @@ import UIKit
 struct PubPlayer: Decodable, Equatable { let s: Int; let name: String; let char: String; let kart: String; let step: Int; let ready: Bool; let conn: Bool }
 struct Cfg: Decodable, Equatable { var mode = "quick", cup: String? = nil, track = "saigon", diff = "normal" }
 struct PubState: Decodable, Equatable { let phase: String; let host: Int; let cfg: Cfg; let players: [PubPlayer]; let more: Bool }
-struct Hud: Equatable { var item = "", count = 0, rank = 0, lap = "" }
+struct Hud: Equatable { var item = "", count = 0, nitro = 0, rank = 0, lap = "" }
 
-enum Bit { static let gas = 1, brake = 2, drift = 4, item = 8, look = 16 }
+enum Bit { static let brake = 2, drift = 4, item = 8, look = 16, nitro = 32 }
 
 /// Giữ kết nối WebSocket tới màn hình lớn, tự nối lại khi rớt mạng.
 @MainActor final class Link: ObservableObject {
@@ -18,7 +18,6 @@ enum Bit { static let gas = 1, brake = 2, drift = 4, item = 8, look = 16 }
     @Published var ping = 0
     private var pings: [Double] = []
     @AppStorage("name") var name = ""
-    @AppStorage("autoGas") var autoGas = true
     @AppStorage("tilt") var tilt = false
     @AppStorage("lastURL") var lastURL = ""
     let haptics = Haptics()
@@ -75,7 +74,7 @@ enum Bit { static let gas = 1, brake = 2, drift = 4, item = 8, look = 16 }
         case "err": status = .failed(m["m"] as? String ?? "Không vào được phòng"); gen += 1; task?.cancel(); timer?.invalidate()
         case "s": if let s = try? JSONDecoder().decode(PubState.self, from: d), s != state { if s.phase != "race" { bits = 0; x = 0 }; state = s }
         case "nohost": state = nil
-        case "h": hud = Hud(item: m["it"] as? String ?? "", count: m["n"] as? Int ?? 0, rank: m["rk"] as? Int ?? 0, lap: m["lp"] as? String ?? "")
+        case "h": hud = Hud(item: m["it"] as? String ?? "", count: m["n"] as? Int ?? 0, nitro: m["nt"] as? Int ?? 0, rank: m["rk"] as? Int ?? 0, lap: m["lp"] as? String ?? "")
         case "f": haptics.play(m["k"] as? String ?? "", (m["v"] as? NSNumber)?.doubleValue ?? 0)
         case "p": if let ts = (m["ts"] as? NSNumber)?.doubleValue { pings = Array((pings + [CACurrentMediaTime() * 1000 - ts]).suffix(5)); ping = Int(pings.sorted()[pings.count / 2].rounded()) }
         default: break
@@ -87,7 +86,7 @@ enum Bit { static let gas = 1, brake = 2, drift = 4, item = 8, look = 16 }
     func input(x: Double? = nil, bits: Int? = nil) { if let x { self.x = x }; if let b = bits { let changed = b != self.bits; self.bits = b; if changed { flush() } } }
     private func flush(force: Bool = false) {
         guard racing else { return }
-        var b = bits; if autoGas && b & Bit.brake == 0 { b |= Bit.gas }
+        let b = bits
         let q = (x * 100).rounded() / 100; guard force || b != sentBits || q != sentX else { return }
         sentBits = b; sentX = q; sentAt = CACurrentMediaTime(); send(["t": "i", "x": q, "b": b])
     }

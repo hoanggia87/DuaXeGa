@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { Race, noInput, type Entrant, type Kart } from './sim/race.ts';
-import { DRIFT_T } from './sim/race.ts';
+import { DRIFT_T, NITRO_T } from './sim/race.ts';
 import { cupById, CUPS, TRACKS, trackById, type CupId } from './sim/track.ts';
 import { ART } from './render/maps/index.ts';
 import { MINOR, PENTA, SONGS } from './audio.ts';
 for (const [k, a] of Object.entries(ART)) SONGS[k] = { ...a.song, scale: a.song.scale === 'penta' ? PENTA : MINOR };
 import { CHARACTERS, charById, type CharId } from './sim/characters.ts';
 import { KARTS, type KartId } from './sim/karts.ts';
-import { ITEMS } from './sim/items.ts';
+import { HERD, ITEMS } from './sim/items.ts';
 import { Stage } from './render/stage.ts';
 import { View, FLY_T } from './render/view.ts';
 import { GRADES } from './render/world.ts';
@@ -22,7 +22,7 @@ import { startGa, track as stat } from './ga.ts';
 startGa();
 import { BIT, DIFFS, MODES, SLOT_COLORS, type Cfg, type PubState } from './proto.ts';
 import { load, save } from './storage.ts';
-import { TOUCH, saveSettings, settings, type KeyAct, type Settings } from './settings.ts';
+import { TOUCH, keyName, saveSettings, settings, type KeyAct, type Settings } from './settings.ts';
 import { progress, record, saveProgress, starsFor, totalStars } from './progress.ts';
 import { act, holes, ui, type Racer, type Result, type TrackInfo } from './ui/store.ts';
 import { huds, spare, touch, type Tone } from './ui/hud/bus.ts';
@@ -136,8 +136,7 @@ function kbPick(p: Player, c: string) {
 }
 function readKb() {
   const p = players.get(KB); if (!p) return; const on = (a: KeyAct) => settings.keys[a].some((k) => keys.has(k)), bit = (a: KeyAct, b: number) => (on(a) ? b : 0);
-  p.x = Math.max(-1, Math.min(1, +on('right') - +on('left') + touch.x)); p.b = bit('gas', BIT.gas) | bit('brake', BIT.brake) | bit('drift', BIT.drift) | bit('item', BIT.item) | bit('look', BIT.look) | touch.bits;
-  if (settings.autoGas && !(p.b & BIT.brake)) p.b |= BIT.gas; p.latch |= p.b & ~BIT.gas;
+  p.x = Math.max(-1, Math.min(1, +on('right') - +on('left') + touch.x)); p.b = bit('brake', BIT.brake) | bit('drift', BIT.drift) | bit('item', BIT.item) | bit('look', BIT.look) | bit('nitro', BIT.nitro) | touch.bits; p.latch |= p.b;
 }
 
 // ---------- Cài đặt ----------
@@ -208,7 +207,7 @@ function next() { if (cup && cup.i < stages().length - 1) { cup.i++; startRace()
 
 // ---------- Kết quả ----------
 let podium: { char: CharId; color: string }[] = [], losers: { char: CharId; kart: KartId }[] = [], shown = 0, tipAt = Math.floor(Math.random() * 4);
-const TIPS = ['Giữ drift đến khi tia lửa đổi màu rồi mới thả, xe sẽ phóng xa hơn.', 'Bám sát sau xe khác để núp gió, xe bạn sẽ nhanh lên.', 'Có Nón Lá thì để dành, bật lên lúc sắp trúng đòn là đỡ được.', 'Chạy qua các ô tăng tốc, đừng bỏ sót ô nào.'];
+const TIPS = ['Drift nhiều cho đầy ống Nitro, tới đường thẳng rồi hãy xả.', 'Giữ drift đến khi tia lửa đổi màu rồi mới thả, xe sẽ phóng xa hơn.', 'Bám sát sau xe khác để núp gió, xe bạn sẽ nhanh lên.', 'Có Nón Lá thì để dành, bật lên lúc sắp trúng đòn là đỡ được.', 'Chạy qua các ô tăng tốc, đừng bỏ sót ô nào.'];
 const PLACE = ['Về nhất!', 'Về nhì!', 'Về thứ ba!'];
 /** Khen riêng từng người khi cả nhà cùng chơi, cộng số liệu của người chơi khi chơi một mình */
 function facts(humans: Kart[]): Result['facts'] {
@@ -263,11 +262,11 @@ function updateHud(dt: number) {
   live.forEach((k, i) => {
     const h = huds.get(k.e.slot); if (!h) return; const p = players.get(k.e.slot), wrong = tr && !k.finished && k.v > 6 && Math.cos(k.h - tr.at(k.loc.i).h) < -0.4, speed = Math.round(Math.abs(k.v) * 3.2), t = tally.get(k.id)!; t.top = Math.max(t.top, speed);
     const steps = [0, ...DRIFT_T], drift = k.drifting ? steps.slice(1).reduce((sum, to, n) => sum + Math.max(0, Math.min(1, (k.charge - steps[n]) / (to - steps[n]))), 0) || 0.001 : 0;
-    h.apply({ rank: k.rank, total: race.karts.length, lap: Math.min(race.laps, Math.max(1, k.lap + 1)), laps: race.laps, part: k.finished ? 1 : tr && k.lap >= 0 ? k.loc.s / tr.len : 0, time: Math.max(0, k.finished || race.time), left: Math.max(0, Math.ceil(race.left)), rice: rice ? k.rice : null, speed, item: k.item ?? '', count: k.itemN, rolling: k.roll > 0, drift, tier: k.tier, boost: k.boost > 0 && !k.finished, warn: p && !p.conn ? 'Mất kết nối, máy lái giúp…' : wrong ? 'Ngược chiều!' : '' }, dt);
+    h.apply({ rank: k.rank, total: race.karts.length, lap: Math.min(race.laps, Math.max(1, k.lap + 1)), laps: race.laps, part: k.finished ? 1 : tr && k.lap >= 0 ? k.loc.s / tr.len : 0, time: Math.max(0, k.finished || race.time), left: Math.max(0, Math.ceil(race.left)), rice: rice ? k.rice : null, speed, item: k.item ?? '', count: k.itemN, rolling: k.roll > 0, drift, tier: k.tier, nitro: k.nos > 0 ? k.nos / NITRO_T : k.nitro, full: k.nitro >= 1, boost: k.boost > 0 && !k.finished, warn: p && !p.conn ? 'Mất kết nối, máy lái giúp…' : wrong ? 'Ngược chiều!' : '' }, dt);
     if ((frame + i) % 4 === 0) drawMaps(k, h.map);
   }); if (spare.map && frame % 4 === 0) drawMaps(null, spare.map);
 }
-const FEEL: Record<string, string> = { hit: 'hit', wall: 'wall', bump: 'wall', boost: 'boost', tier: 'tier', item: 'item', rice: 'item', land: 'wall', block: 'item', finish: 'finish' };
+const FEEL: Record<string, string> = { hit: 'hit', wall: 'wall', bump: 'wall', boost: 'boost', tier: 'tier', item: 'item', rice: 'item', land: 'wall', mud: 'wall', full: 'tier', block: 'item', finish: 'finish' };
 /** Đếm thành tích của người chơi cho bảng kết quả */
 function count(k: Kart, e: (typeof race.evs)[number]) {
   const t = tally.get(k.id)!; if (e.t === 'tier' && e.v === 1) t.drift++; else if (e.t === 'hit') t.hits++; else if (e.t === 'use') t.items++;
@@ -279,10 +278,11 @@ function feel() {
 }
 function pump() {
   for (const e of race.evs) {
+    if (!demo && e.t === 'use' && e.id === 'vit') for (const h of huds.values()) h.toast(`Có con ${HERD[e.v].name} qua đường!`, 'info');
     if (demo) { view.event(e); continue; } view.event(e); const k = live.find((q) => q.id === e.k), h = k && huds.get(k.e.slot); snd.event(e, !!k);
     if (e.t === 'count' || e.t === 'go') { ui.set({ big: e.t === 'go' ? 'CHẠY!' : `${e.v}` }); if (e.t === 'go') setTimeout(() => { if (ui.now.big === 'CHẠY!') ui.set({ big: '' }); }, 800); tx({ t: 'all', m: { t: 'f', k: e.t, v: e.v } }); }
     if (!k) continue; count(k, e); const say = (text: string, secs = 1.4) => h?.say(text, secs), toast = (text: string, tone: Tone = 'info') => h?.toast(text, tone); const f = FEEL[e.t]; if (f) to(k.e.slot, { t: 'f', k: f, v: Math.round(e.v * 100) / 100 });
-    if (e.t === 'lap') { say(e.v === race.laps ? 'VÒNG CUỐI!' : `Vòng ${e.v}`); if (e.v === race.laps) snd.fast = 1.14; } else if (e.t === 'finish') say(e.v === 1 ? 'VỀ NHẤT!' : `Hạng ${e.v}`, 9); else if (e.t === 'draft') toast('Núp gió, phóng nhanh!', 'good'); else if (e.t === 'block') toast('Nón lá đỡ đòn!', 'good'); else if (e.t === 'item' && e.id) toast(ITEMS[e.id].name, 'gold');
+    if (e.t === 'lap') { say(e.v === race.laps ? 'VÒNG CUỐI!' : `Vòng ${e.v}`); if (e.v === race.laps) snd.fast = 1.14; } else if (e.t === 'finish') say(e.v === 1 ? 'VỀ NHẤT!' : `Hạng ${e.v}`, 9); else if (e.t === 'draft') toast('Núp gió, phóng nhanh!', 'good'); else if (e.t === 'mud') toast('Dính bùn, chậm lại!', 'bad'); else if (e.t === 'full') toast(k.e.slot === KB && !TOUCH ? `Nitro đầy, bấm ${keyName(settings.keys.nitro[0])}!` : 'Nitro đầy, bấm NITRO!', 'gold'); else if (e.t === 'block') toast('Nón lá đỡ đòn!', 'good'); else if (e.t === 'item' && e.id) toast(ITEMS[e.id].name, 'gold');
   }
   race.evs = [];
 }
@@ -297,7 +297,7 @@ function loop(now: number) {
   acc += dt; readKb();
   if (fly > 0 && phase === 'race' && !loading) { acc = 0; fly -= raw; for (const p of players.values()) { if ((p.b | p.latch) & (BIT.item | BIT.drift)) fly = 0; p.latch = 0; } if (fly <= 0) skipFly(); }
   while (acc >= STEP) {
-    acc -= STEP; if (!demo) for (const p of players.values()) { const k = kartOf(p); if (!k || k.auto || k.finished) continue; if (p.slot !== KB && now - p.last > 1500) { p.x = 0; p.b = 0; } const b = p.b | p.latch; p.latch = 0; k.inp = { ...noInput(), x: p.x, gas: !!(b & BIT.gas), brake: !!(b & BIT.brake), drift: !!(b & BIT.drift), item: !!(b & BIT.item), look: !!(b & BIT.look) }; }
+    acc -= STEP; if (!demo) for (const p of players.values()) { const k = kartOf(p); if (!k || k.auto || k.finished) continue; const lostPad = p.slot !== KB && now - p.last > 1500; if (lostPad) { p.x = 0; p.b = 0; } const b = p.b | p.latch; p.latch = 0; k.inp = { ...noInput(), x: p.x, gas: !lostPad && !(b & BIT.brake), brake: !!(b & BIT.brake), drift: !!(b & BIT.drift), item: !!(b & BIT.item), look: !!(b & BIT.look), nitro: !!(b & BIT.nitro) }; }
     race.step(STEP); pump(); if (race.done && !demo) { results(); break; }
   }
   /* Tạm dừng thì hình đứng yên: vẽ vài khung rồi nghỉ, đỡ nóng máy */ if (phase !== 'pause') still = 0; else if (++still > 3) return;
@@ -310,7 +310,7 @@ function loop(now: number) {
   if (demo && shots[0]) { /* màn chính: đẩy xe sang phải, chừa chỗ cho tên game */ const c = shots[0].cam as THREE.PerspectiveCamera; if (at === 'home' && W > H) { c.setViewOffset(1000, 1000, -150, 0, 1000, 1000); /* setViewOffset đổi aspect về 1, phải trả lại kẻo hình bị kéo ngang */ c.aspect = W / H; c.updateProjectionMatrix(); } else if (c.view?.enabled && !picking) c.clearViewOffset(); }
   if (fly > 0) shots.splice(0, 9, { scene: view.world.scene, ...view.intro(1 - fly / FLY_T, W / H), r: [0, 0, 1, 1] }); else if (phase === 'results') shots.splice(0, 9, ui.now.result?.tone === 'lose' ? stage.retry(losers, view.world.env.texture, W / H, raw) : stage.podium(podium, view.world.env.texture, W / H, raw));
   post.render(shots);
-  if (!demo) { updateHud(dt); if (phase === 'race' && fly <= 0) snd.engines(live); for (const k of live) { const p = players.get(k.e.slot); if (!p) continue; const m = JSON.stringify({ t: 'h', it: k.item ? ITEMS[k.item].icon : '', id: k.item ?? '', n: k.itemN, rk: k.rank, lp: race.mode === 'rice' ? `${k.rice} bông` : `${Math.min(race.laps, Math.max(1, k.lap + 1))}/${race.laps}` }); if (m !== p.sent) { p.sent = m; to(p.slot, JSON.parse(m)); } } }
+  if (!demo) { updateHud(dt); if (phase === 'race' && fly <= 0) snd.engines(live); for (const k of live) { const p = players.get(k.e.slot); if (!p) continue; const m = JSON.stringify({ t: 'h', it: k.item ? ITEMS[k.item].icon : '', id: k.item ?? '', n: k.itemN, nt: Math.floor(k.nitro * 20), rk: k.rank, lp: race.mode === 'rice' ? `${k.rice} bông` : `${Math.min(race.laps, Math.max(1, k.lap + 1))}/${race.laps}` }); if (m !== p.sent) { p.sent = m; to(p.slot, JSON.parse(m)); } } }
   stats.ms = performance.now() - now;
 }
 document.addEventListener('visibilitychange', () => { still = 0; if (document.hidden && phase === 'race' && !loading) setPause(true); });
@@ -321,7 +321,7 @@ function portraits() {
   for (const c of CHARACTERS) { const v = makeKart(c.id), a = new Actor(v, 0); v.stand(); a.standing = true; a.set('stand', 1); a.snap(); const tall = c.id === 'rong' || c.id === 'ngua'; snap('chars/' + c.id, v, 2, tall ? 7.2 : 6.6, tall ? 1.66 : 1.55, 0.35); }
   for (const k of KARTS) { const v = makeKart('ga', k.id); v.body.visible = v.head.visible = false; for (const o of v.legs) o.visible = false; v.wheels[0].rotation.y = v.wheels[1].rotation.y = 0.3; snap('karts/' + k.id, v, v.bike ? 2.2 : 3.4, v.bike ? 7.5 : 9.3, k.id === 'xichlo' ? 1.15 : k.id === 'cua' || k.id === 'voi' ? 0.95 : 0.72, v.bike ? 1.05 : 0.7); } 
   // Biểu tượng món đồ: cùng một khối 3D như trong đường đua, tự canh cho vừa khung
-  renderer.setSize(192, 192, false); for (const [id, f] of Object.entries(MODELS)) { const s = new THREE.Scene(), o = new THREE.Mesh(f(), matte), b = (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere!), g = new THREE.Group(); o.position.copy(b.center).negate(); if (id === 'bun') o.scale.y = 1.4; g.add(o); g.rotation.set(id === 'lua' ? 0.1 : id === 'non' ? 0.42 : id === 'bun' ? 0.75 : 0.42, id === 'vit' ? 0.62 : id === 'qua' ? 0.6 : 0.2, id === 'non' ? -0.2 : id === 'mia' ? -0.1 : 0); s.environment = view.world.env.texture; s.environmentIntensity = 0.7; s.add(g, new THREE.HemisphereLight('#ffffff', '#d8b8a0', 2)); const l = new THREE.DirectionalLight('#fff4dd', 2.8); l.position.set(-3, 5, 6); s.add(l); const cam = new THREE.PerspectiveCamera(20, 1, 0.1, 60); cam.position.z = b.radius * (id === 'bun' ? 5.6 : id === 'dua' ? 6.6 : 6); renderer.render(s, cam); out['items/' + id] = canvas.toDataURL('image/png'); } size(); return out;
+  renderer.setSize(192, 192, false); for (const [id, f] of Object.entries(MODELS)) { const s = new THREE.Scene(), o = new THREE.Mesh(f(), matte), b = (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere!), g = new THREE.Group(); o.position.copy(b.center).negate(); if (id === 'bun') o.scale.y = 1.4; g.add(o); g.rotation.set(id === 'lua' ? 0.1 : id === 'non' ? 0.42 : id === 'bun' ? 0.75 : 0.42, id === 'vit' ? 0.3 : id === 'qua' ? 0.6 : 0.2, id === 'non' ? -0.2 : id === 'mia' ? -0.1 : 0); s.environment = view.world.env.texture; s.environmentIntensity = 0.7; s.add(g, new THREE.HemisphereLight('#ffffff', '#d8b8a0', 2)); const l = new THREE.DirectionalLight('#fff4dd', 2.8); l.position.set(-3, 5, 6); s.add(l); const cam = new THREE.PerspectiveCamera(20, 1, 0.1, 60); cam.position.z = b.radius * (id === 'bun' ? 5.6 : id === 'dua' ? 6.6 : id === 'vit' ? 5 : 6); renderer.render(s, cam); out['items/' + id] = canvas.toDataURL('image/png'); } size(); return out;
 }
 /** Bài đo: dựng cuộc đua cố định, vẽ nhiều khung ở 5 thời điểm rồi ép GPU xong việc để lấy thời gian thật */
 async function bench(id: string, n: number) {

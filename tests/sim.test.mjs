@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TRACKS, Track } from '../game/src/sim/track.ts';
 import { Race, noInput } from '../game/src/sim/race.ts';
+import { HERD } from '../game/src/sim/items.ts';
 import { CHARACTERS } from '../game/src/sim/characters.ts';
 const bots = (h = 0) => CHARACTERS.map((c, i) => ({ char: c.id, human: i < h, slot: i < h ? i : -1, name: c.name }));
 for (const def of TRACKS) {
@@ -37,4 +38,20 @@ test('lái phải thì sang phải, drift có tăng tốc', () => {
   k.x = r.track.samples[5].x; k.z = r.track.samples[5].z; k.h = r.track.samples[5].h; k.loc = r.track.locate(k.x, k.z); k.v = 30; r.evs = [];
   k.inp.drift = true; k.inp.x = 0.2; k.steer = 0.5; for (let i = 0; i < 70; i++) r.step(1 / 60); const had = r.evs.some((e) => e.t === 'tier'); k.inp.drift = false; r.step(1 / 60);
   assert.ok(had || r.evs.some((e) => e.t === 'wall'));
+});
+const solo = (mode = 'race', seed = 1) => { const r = new Race({ mode, track: TRACKS[0], laps: 3, diff: 'normal', seed, entrants: bots(2).slice(0, 2) }); r.karts.forEach((k) => (k.inp = { ...noInput(), gas: true })); while (r.time < 1) r.step(1 / 60); r.evs = []; return r; };
+const seat = (r, k, i, v = 28) => { const p = r.track.samples[i]; k.x = p.x; k.z = p.z; k.h = p.h; k.loc = r.track.locate(k.x, k.z); k.y = r.track.height(k.loc); k.air = false; k.v = v; k.boost = k.safe = 0; };
+test('drift làm đầy ống Nitro, đầy mới xả được, xả xong về rỗng', () => {
+  const r = solo(), k = r.karts[0], got = (t) => r.evs.filter((e) => e.t === t && e.k === 0).length;
+  k.inp.nitro = true; r.step(1 / 60); assert.equal(got('nitro'), 0, 'ống rỗng thì bấm không ăn'); k.inp.nitro = false;
+  for (let i = 0; i < 60 * 12 && k.nitro < 1; i++) { if (i % 60 === 0) seat(r, k, 5); k.inp.drift = true; k.inp.x = 0.4; r.step(1 / 60); } assert.equal(k.nitro, 1); assert.equal(got('full'), 1);
+  k.inp.drift = false; k.inp.x = 0; r.step(1 / 60); seat(r, k, 5); k.tier = 0; const top = k.max; k.inp.nitro = true; for (let i = 0; i < 30; i++) r.step(1 / 60); assert.equal(got('nitro'), 1); assert.equal(k.nitro, 0); assert.ok(k.v > top * 1.35, 'phóng nhanh hơn hẳn'); for (let i = 0; i < 60 * 4; i++) r.step(1 / 60); assert.equal(got('nitro'), 1, 'giữ nút không xả lần hai');
+});
+test('bùn chỉ làm chậm, không choáng', () => {
+  for (const hat of [0, 5]) { const r = solo(), k = r.karts[0]; seat(r, k, 60); k.shield = hat; const p = r.track.samples[63]; r.muds.push({ x: p.x, y: r.track.height(r.track.locate(p.x, p.z)), z: p.z, owner: 1, t: 0 }); let low = 99; for (let i = 0; i < 50; i++) { r.step(1 / 60); low = Math.min(low, k.v); assert.equal(k.stun, 0); } assert.equal(r.evs.some((e) => e.t === 'hit'), false); assert.equal(r.evs.some((e) => e.t === 'mud'), !hat); assert.ok(hat ? low > 25 && k.shield > 0 : low < 21 && low > 12, `tốc độ thấp nhất ${low}`); }
+  const r = solo('rice'), k = r.karts[0]; r.rices = []; r.riceT = 99; k.rice = 4; r.muds.push({ x: k.x, y: k.y, z: k.z, owner: 1, t: 2 }); r.step(1 / 60); assert.ok(k.mud > 0); assert.equal(k.rice, 4, 'dính bùn không rơi lúa');
+});
+test('Thả Thú mỗi lần một con, đủ bảy loài', () => {
+  const r = solo(), seen = {}; for (let i = 0; i < 400; i++) { r.karts[0].item = 'vit'; r.karts[0].itemN = 1; r.useItem(r.karts[0]); assert.equal(r.ducks.length, 1); const d = r.ducks.pop(); seen[HERD[d.kind].id] = (seen[HERD[d.kind].id] ?? 0) + 1; }
+  console.log(JSON.stringify(seen)); assert.deepEqual(Object.keys(seen).sort(), ['bo', 'cho', 'chuot', 'de', 'meo', 'ran', 'vit']); assert.ok(Math.min(...Object.values(seen)) > 30);
 });

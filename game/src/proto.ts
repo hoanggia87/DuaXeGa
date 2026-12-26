@@ -1,5 +1,6 @@
 import type { CupId } from './sim/track.ts';
-export const BIT = { gas: 1, brake: 2, drift: 4, item: 8, look: 16 };
+/** Bit 1 từng là nút ga; giờ xe tự chạy, để trống vì app iPhone bản cũ vẫn gửi nó */
+export const BIT = { brake: 2, drift: 4, item: 8, look: 16, nitro: 32 };
 export const SLOT_COLORS = ['#e2452f', '#2f7fe0', '#2fa35a', '#a04ad0', '#e08a1f'];
 export type GameMode = 'quick' | 'cup' | 'rice';
 export interface Cfg { mode: GameMode; cup: CupId; track: string; diff: 'easy' | 'normal' | 'hard' }

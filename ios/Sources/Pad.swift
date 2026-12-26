@@ -8,10 +8,12 @@ final class PadView: UIView {
     var onInput: ((Double?, Int) -> Void)?, onTap: (() -> Void)?
     var accent = UIColor.systemRed { didSet { setNeedsDisplay() } }
     var itemIcon = "" { didSet { if itemIcon != oldValue { setNeedsDisplay() } } }
+    /// Ống Nitro 0...1, đầy thì nút sáng hẳn lên
+    var nitro = CGFloat(0) { didSet { if nitro != oldValue { setNeedsDisplay() } } }
     var tilt = false { didSet { if tilt != oldValue { stick = nil; setNeedsDisplay() } } }
     var tiltX = 0.0 { didSet { if tilt { setNeedsDisplay(stickRect.insetBy(dx: -90, dy: -90)) } } }
     private var buttons: [Button] = [
-        .init(bit: Bit.gas, title: "GA", icon: "arrowtriangle.up.fill", color: UIColor(red: 0.5, green: 0.85, blue: 0.42, alpha: 1), shoulder: false),
+        .init(bit: Bit.nitro, title: "NITRO", icon: "bolt.fill", color: UIColor(red: 1, green: 0.6, blue: 0.24, alpha: 1), shoulder: false),
         .init(bit: Bit.brake, title: "PHANH", icon: "stop.fill", color: UIColor(red: 1, green: 0.54, blue: 0.48, alpha: 1), shoulder: false),
         .init(bit: Bit.drift, title: "DRIFT", icon: "tornado", color: UIColor(red: 0.44, green: 0.83, blue: 1, alpha: 1), shoulder: false),
         .init(bit: Bit.item, title: "ĐỒ", icon: "gift.fill", color: UIColor(red: 1, green: 0.84, blue: 0.29, alpha: 1), shoulder: false),
@@ -59,7 +61,9 @@ final class PadView: UIView {
         let on = Set(held.values.map { buttons[$0].bit })
         for b in buttons {
             let p = b.shoulder ? UIBezierPath(roundedRect: b.frame, cornerRadius: 16) : UIBezierPath(ovalIn: b.frame), down = on.contains(b.bit); (down ? b.color : UIColor.white.withAlphaComponent(0.1)).setFill(); p.fill(); b.color.setStroke(); p.lineWidth = 3; p.stroke()
-            let ink = down ? UIColor.black : b.color; if b.shoulder { text(b.title, CGPoint(x: b.frame.midX, y: b.frame.midY), 15, ink); continue }
+            let full = b.bit == Bit.nitro && nitro >= 1
+            if b.bit == Bit.nitro, !down, nitro > 0, let c = UIGraphicsGetCurrentContext() { c.saveGState(); p.addClip(); b.color.withAlphaComponent(full ? 1 : 0.4).setFill(); c.fill(CGRect(x: b.frame.minX, y: b.frame.maxY - b.frame.height * nitro, width: b.frame.width, height: b.frame.height * nitro)); c.restoreGState(); if full { UIColor.white.setStroke(); p.lineWidth = 5; p.stroke() } }
+            let ink = down || full ? UIColor.black : b.color; if b.shoulder { text(b.title, CGPoint(x: b.frame.midX, y: b.frame.midY), 15, ink); continue }
             if b.bit == Bit.item, !itemIcon.isEmpty { text(itemIcon, CGPoint(x: b.frame.midX, y: b.frame.midY - 7), 32, ink) }
             else if let i = UIImage(systemName: b.icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .bold))?.withTintColor(ink.withAlphaComponent(b.bit == Bit.item ? 0.35 : 1), renderingMode: .alwaysOriginal) { i.draw(at: CGPoint(x: b.frame.midX - i.size.width / 2, y: b.frame.midY - i.size.height / 2 - 8)) }
             text(b.title, CGPoint(x: b.frame.midX, y: b.frame.maxY - b.frame.height * 0.23), 12, ink)
@@ -69,12 +73,12 @@ final class PadView: UIView {
 }
 
 struct PadSurface: UIViewRepresentable {
-    let link: Link; let accent: UIColor; let item: String; let tilt: Bool
+    let link: Link; let accent: UIColor; let item: String; let nitro: CGFloat; let tilt: Bool
     final class Box { let motion = CMMotionManager(); deinit { motion.stopDeviceMotionUpdates() } }
     func makeCoordinator() -> Box { Box() }
     func makeUIView(context: Context) -> PadView { let v = PadView(); v.onInput = { [weak link] x, b in link?.input(x: x, bits: b) }; v.onTap = { [weak link] in link?.haptics.tap() }; return v }
     func updateUIView(_ v: PadView, context: Context) {
-        v.accent = accent; v.itemIcon = item; v.tilt = tilt; let m = context.coordinator.motion
+        v.accent = accent; v.itemIcon = item; v.nitro = nitro; v.tilt = tilt; let m = context.coordinator.motion
         if tilt, !m.isDeviceMotionActive, m.isDeviceMotionAvailable {
             m.deviceMotionUpdateInterval = 1 / 60
             m.startDeviceMotionUpdates(to: .main) { [weak v, weak link] d, _ in

@@ -12,7 +12,7 @@ Mở **https://duaxega.lol/** trên máy tính nối TV, quét mã QR bằng Cam
    - bằng **app Đua Xe Gà** thì có thêm rung và nghiêng máy để lái.
 3. Mỗi người chọn **tay đua** (12 con giáp), rồi chọn **xe** (16 chiếc, có cả mô tô) trong ô màn hình của mình. Mọi người sẵn sàng thì P1 chọn đường đua và bấm **Xuất phát**.
 
-Bàn phím: **K** thêm người chơi, mũi tên/WASD lái, **Space** drift, **Shift** dùng đồ, **Q** nhìn sau, **P** tạm dừng, **M** tắt tiếng. Đổi phím trong **Cài đặt**, mục Điều khiển.
+Bàn phím: **K** thêm người chơi, xe tự chạy, **←/→** hoặc **A/D** lái, **↓/S** phanh, **Space** drift, **↑/W** xả Nitro khi ống đầy, **Shift** dùng đồ, **Q** nhìn sau, **P** tạm dừng, **M** tắt tiếng. Đổi phím trong **Cài đặt**, mục Điều khiển.
 
 Mở trang trên máy tính bảng hoặc điện thoại thì có nút chạm để lái ngay trên màn hình.
 

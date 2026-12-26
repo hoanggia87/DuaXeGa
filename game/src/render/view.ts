@@ -4,13 +4,13 @@ import { makeKart, type KartView } from './animals.ts';
 import { Mesher, matte, glow } from './mesher.ts';
 import { lite } from './lod.ts';
 import { Flames } from './flame.ts';
-import { MODELS, SHOW, coco, duck, gift, mud, rice, star } from './items.ts';
+import { ANIMALS, MODELS, SHOW, coco, gift, mud, rice, star } from './items.ts';
 import { Actor, Spring, back, ease, hop } from './actor.ts';
 import { Feel, type Cue } from './feel.ts';
-import { ITEM_IDS, type ItemId } from '../sim/items.ts';
+import { HERD, ITEM_IDS, type HerdId, type ItemId } from '../sim/items.ts';
 import { Sprites } from './soft.ts';
 import { KartShadows } from './materials.ts';
-import { DUCKS_N, type Ev, type Kart, type Race } from '../sim/race.ts';
+import { type Ev, type Kart, type Race } from '../sim/race.ts';
 import { clamp, damp, lerp, wrapAngle } from '../sim/math.ts';
 
 /** Mảnh vỡ hộp quà: khối thật rơi, nảy và xoay */
@@ -22,6 +22,11 @@ export class Bits {
   burst(e: { x: number; y: number; z: number }, n: number, cols: string[], v = 6, vx = 0, vz = 0) { for (let i = 0; i < n && this.list.length < 120; i++) { const a = Math.random() * 6.283, q = v * (0.4 + Math.random() * 0.8); this.list.push({ p: new THREE.Vector3(e.x, e.y + 1.2, e.z), v: new THREE.Vector3(Math.cos(a) * q + vx, 3 + Math.random() * 6, Math.sin(a) * q + vz), r: new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9), t: 0, g: e.y + 0.12, c: new THREE.Color(cols[i % cols.length]), s: 0.6 + Math.random() * 0.8 }); } }
   step(dt: number) { this.list = this.list.filter((b) => (b.t += dt) < 1.3); this.list.forEach((b, i) => { b.v.y -= 24 * dt; b.p.addScaledVector(b.v, dt); if (b.p.y < b.g && b.v.y < 0) { b.p.y = b.g; b.v.y *= -0.42; b.v.x *= 0.6; b.v.z *= 0.6; b.r.multiplyScalar(0.6); } this.d.position.copy(b.p); this.d.rotation.set(b.r.x * b.t, b.r.y * b.t, b.r.z * b.t); this.d.scale.setScalar(b.s * Math.min(1, (1.3 - b.t) * 3)); this.d.updateMatrix(); this.mesh.setMatrixAt(i, this.d.matrix); this.mesh.setColorAt(i, b.c); }); this.mesh.count = this.list.length; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor!.needsUpdate = true; }
 }
+/** Dáng đi từng loài: nhịp chân, độ nảy, gật, lắc hông, vẫy đuôi, cỡ */
+const GAIT: Record<HerdId, { f: number; hop: number; nod: number; roll: number; yaw: number; s: number }> = {
+  cho: { f: 12, hop: 0.22, nod: 0.1, roll: 0.05, yaw: 0.06, s: 1.15 }, bo: { f: 6.5, hop: 0.1, nod: 0.05, roll: 0.08, yaw: 0.04, s: 1.25 }, vit: { f: 11, hop: 0.13, nod: 0.05, roll: 0.2, yaw: 0.1, s: 1.15 }, de: { f: 9, hop: 0.42, nod: 0.12, roll: 0.04, yaw: 0.05, s: 1.12 },
+  meo: { f: 11, hop: 0.16, nod: 0.08, roll: 0.06, yaw: 0.08, s: 1.15 }, chuot: { f: 17, hop: 0.1, nod: 0.06, roll: 0.07, yaw: 0.12, s: 1.15 }, ran: { f: 7, hop: 0, nod: 0, roll: 0.03, yaw: 0.32, s: 1.2 },
+};
 interface Body { squash: Spring; pitch: Spring; v: number; rank: number; shield: number }
 /** Món đồ bật lên khỏi đầu khi vừa nhận hoặc vừa dùng */
 interface Pop { id: ItemId; k: number; t: number; T: number; big: number }
@@ -51,13 +56,13 @@ class Cam { cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1600); h = 0; y = 0; f
 export class View {
   race: Race; world: World; rn: THREE.WebGLRenderer; shades: KartShadows; karts: KartView[] = []; fx = new Particles(); cams = new Map<number, Cam>(); t = 0; spin: number[] = [];
   /** Hộp quà chia theo hàng trên đường để bỏ được hàng ngoài khung hình; `at` là chỗ của từng hộp trong hàng */
-  boxes: { m: THREE.InstancedMesh; c: THREE.Vector3; n: number }[] = []; at: { g: number; i: number }[] = []; gift: [THREE.BufferGeometry, THREE.BufferGeometry]; fire!: Flames; pools: Record<'coco' | 'mud' | 'duck' | 'rice', THREE.InstancedMesh>; rings: { m: THREE.Mesh; t: number }[] = []; d = new THREE.Object3D(); bits = new Bits(); soft: Body[] = []; cast: Actor[] = []; pops: Pop[] = []; shown: Record<ItemId, THREE.InstancedMesh>; stars: THREE.InstancedMesh; fresh = new WeakMap<object, number>(); feel: Feel; cues: Cue[] = []; shells: { t: number; k: number; i: number }[] = [];
+  boxes: { m: THREE.InstancedMesh; c: THREE.Vector3; n: number }[] = []; at: { g: number; i: number }[] = []; gift: [THREE.BufferGeometry, THREE.BufferGeometry]; fire!: Flames; pools: Record<'coco' | 'mud' | 'rice', THREE.InstancedMesh>; herd: THREE.InstancedMesh[]; rings: { m: THREE.Mesh; t: number }[] = []; d = new THREE.Object3D(); bits = new Bits(); soft: Body[] = []; cast: Actor[] = []; pops: Pop[] = []; shown: Record<ItemId, THREE.InstancedMesh>; stars: THREE.InstancedMesh; fresh = new WeakMap<object, number>(); feel: Feel; cues: Cue[] = []; shells: { t: number; k: number; i: number }[] = [];
   constructor(race: Race, rn: THREE.WebGLRenderer) {
     this.race = race; this.rn = rn; this.feel = new Feel(race); this.world = new World(race, rn); const s = this.world.scene; s.add(this.fx.mesh, this.bits.mesh);
     for (const k of race.karts) { const v = makeKart(k.e.char, k.e.kart); s.add(v.root, v.shadow); this.karts.push(v); this.spin.push(0); this.soft.push({ squash: new Spring(340, 15, 1), pitch: new Spring(110, 13), v: 0, rank: k.rank, shield: 0 }); this.cast.push(new Actor(v, k.id)); }
     this.shades = new KartShadows(this.karts.map((v) => v.root), this.world.sun);
     const im = (g: THREE.BufferGeometry, n: number, m: THREE.Material = matte) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; s.add(o); return o; };
-    this.fire = new Flames(race.karts.length); s.add(this.fire.mesh); { const g = gift(); this.gift = [g, lite(g, 0.11) ?? g]; for (const b of race.boxes) { let n = this.boxes.findIndex((q) => (q.c.x - b.x) ** 2 + (q.c.z - b.z) ** 2 < 196); if (n < 0) n = this.boxes.push({ m: null!, c: new THREE.Vector3(b.x, b.y + 1.25, b.z), n: 0 }) - 1; this.at.push({ g: n, i: this.boxes[n].n++ }); } for (const q of this.boxes) { q.m = im(g, q.n); q.m.count = q.n; q.m.frustumCulled = true; q.m.boundingSphere = new THREE.Sphere(q.c, 16); } } this.pools = { coco: im(coco(), 24), mud: im(mud(), 40), duck: im(duck(), 60), rice: im(rice(), 60, glow) }; this.shown = Object.fromEntries(ITEM_IDS.map((id) => [id, im(MODELS[id](), 8)])) as Record<ItemId, THREE.InstancedMesh>; this.stars = im(star(), 32, glow);
+    this.fire = new Flames(race.karts.length); s.add(this.fire.mesh); { const g = gift(); this.gift = [g, lite(g, 0.11) ?? g]; for (const b of race.boxes) { let n = this.boxes.findIndex((q) => (q.c.x - b.x) ** 2 + (q.c.z - b.z) ** 2 < 196); if (n < 0) n = this.boxes.push({ m: null!, c: new THREE.Vector3(b.x, b.y + 1.25, b.z), n: 0 }) - 1; this.at.push({ g: n, i: this.boxes[n].n++ }); } for (const q of this.boxes) { q.m = im(g, q.n); q.m.count = q.n; q.m.frustumCulled = true; q.m.boundingSphere = new THREE.Sphere(q.c, 16); } } this.pools = { coco: im(coco(), 24), mud: im(mud(), 40), rice: im(rice(), 60, glow) }; this.herd = HERD.map((q) => im(ANIMALS[q.id](), 40)); this.shown = Object.fromEntries(ITEM_IDS.map((id) => [id, im(MODELS[id](), 8)])) as Record<ItemId, THREE.InstancedMesh>; this.stars = im(star(), 32, glow);
   }
   event(e: Ev) {
     const f = this.fx, c = this.cams.get(e.k), who = this.cast[e.k], pop = (id: ItemId, T: number, big = 1) => { if (this.pops.length < 24) this.pops.push({ id, k: e.k, t: 0, T, big }); };
@@ -69,6 +74,9 @@ export class View {
     else if (e.t === 'bump') { const k = this.race.karts[e.k], v = clamp(e.v / 16, 0.2, 1), l = Math.hypot(k.kx, k.kz) || 1; f.burst(e, 5 + Math.round(v * 6), 4, 4, ['#ffffff', '#ffe27a'], 0.2, 0.35); this.soft[e.k].squash.v -= 3 * v; if (c) { c.shake = Math.max(c.shake, 0.3 * v); c.kx.v += (k.kx / l) * 3 * v; c.kz.v += (k.kz / l) * 3 * v; } }
     else if (e.t === 'tier') { const col = TIER[e.v]; f.ring({ x: e.x, y: e.y, z: e.z }, 10 + e.v * 4, 5, [col, '#ffffff'], 0.2, 0.35, 0, 1.6); if (c) c.zoom.v -= 10 * e.v; }
     else if (e.t === 'boost') { const k = this.race.karts[e.k], b = { x: e.x - Math.sin(k.h) * 2, y: e.y, z: e.z - Math.cos(k.h) * 2 }; f.ring(b, 12, 6, ['#ffd84a', '#ff8a3a', '#ffffff'], 0.26, 0.38, 0, 1.2); this.soft[e.k].squash.v -= 2; if (c) c.zoom.v += 55 * clamp(e.v, 0.5, 1.3); }
+    else if (e.t === 'nitro') { const k = this.race.karts[e.k], b = { x: e.x - Math.sin(k.h) * 2.2, y: e.y + 0.4, z: e.z - Math.cos(k.h) * 2.2 }; f.ring(b, 18, 9, ['#5fd6ff', '#ffffff', '#3f8dff'], 0.34, 0.45, 0, 1.4); f.burst(b, 14, 6, 5, ['#9beaff', '#ffffff'], 0.22, 0.5); this.soft[e.k].squash.v -= 2.5; who?.act('pump'); if (c) { c.zoom.v += 60; c.shake = Math.max(c.shake, 0.35); } }
+    else if (e.t === 'full') f.ring({ x: e.x, y: e.y + 0.6, z: e.z }, 14, 5, ['#5fd6ff', '#ffffff'], 0.2, 0.4, 0, 2);
+    else if (e.t === 'mud') { f.burst({ x: e.x, y: e.y + 0.2, z: e.z }, 18, 6, 5, ['#6a4326', '#8a5c37', '#4e3019'], 0.34, 0.7, 9); this.soft[e.k].squash.v -= 1.5; }
     else if (e.t === 'block') f.burst(e, 18, 8, 6, ['#f3e2ae', '#d9b566'], 0.35, 0.7), this.bits.burst({ x: e.x, y: e.y + 1.5, z: e.z }, 12, ['#f3e2ae', '#d9b566', '#c9a052'], 6);
         else if (e.t === 'slot') { const k = this.race.karts[e.k], w = k ? k.v * 0.7 : 0, h = k?.h ?? 0; this.bits.burst(e, 16, ['#f2553a', '#ff7650', '#ffd65a', '#fff3d0'], 5, Math.sin(h) * w, Math.cos(h) * w); f.gather(e, this.karts[e.k].root.position, 16, ['#ffe27a', '#ffffff', '#ff9a6a'], 0.22); this.soft[e.k].squash.v += 2.4; if (c) c.zoom.v -= 14; }
     else if (e.t === 'rice') { f.gather(e, this.karts[e.k].root.position, 16, ['#ffe27a', '#fff3c0', '#ffc22e'], 0.24); f.ring(e, 10, 5, ['#ffe27a'], 0.18, 0.35, 0, 2); this.soft[e.k].squash.v += 3; who?.act('pump'); }
@@ -104,7 +112,7 @@ export class View {
       const blink = k.safe > 0 && k.stun <= 0 && Math.floor(T * 14) % 2 === 0; v.tilt.visible = !blink;
       const fx = Math.sin(p.h), fz = Math.cos(p.h);
       if (k.drifting && !k.air && Math.random() < dt * 90) for (const q of [-1, 1]) this.fx.add(p.x - fx * 1 - fz * (v.bike ? 0.25 : 0.9) * q, p.y + 0.2, p.z - fz * 1 + fx * (v.bike ? 0.25 : 0.9) * q, 2.4, 3, TIER[k.tier], 0.17 + k.tier * 0.05, 0.35);
-      this.fire.kart(i, k.boost > 0 && v.tilt.visible, dt, v.root, v.bike); if (k.boost > 0 && Math.random() < dt * 26) this.fx.add(p.x - fx * 2.6, p.y + 0.6, p.z - fz * 2.6, 2.2, 2.4, Math.random() < 0.5 ? '#ffd84a' : '#ff7a2a', 0.09, 0.38, 0);
+      this.fire.kart(i, k.boost > 0 && v.tilt.visible, dt, v.root, v.bike, k.nos > 0); if (k.boost > 0 && Math.random() < dt * 26) this.fx.add(p.x - fx * 2.6, p.y + 0.6, p.z - fz * 2.6, 2.2, 2.4, k.nos > 0 ? (Math.random() < 0.5 ? '#7fe3ff' : '#3f8dff') : Math.random() < 0.5 ? '#ffd84a' : '#ff7a2a', 0.09, 0.38, 0);
       if (k.mud > 0 && k.v > 6 && Math.random() < dt * 34) this.fx.add(p.x - fx * 1.3, p.y + 0.2, p.z - fz * 1.3, 2.6, 4, '#7a5632', 0.24, 0.5, 4.5);
       if (r.track && Math.abs(k.loc.d) > r.track.half + 0.3 && k.v > 8 && Math.random() < dt * 40) this.fx.add(p.x - fx, p.y + 0.2, p.z - fz, 2, 2.4, '#cdb98c', 0.4, 0.5, 2);
     });
@@ -114,8 +122,9 @@ export class View {
     this.fire.end();
     r.boxes.forEach((b, i) => { const on = b.cd > 0 ? (b.cd < 0.45 ? back(1 - b.cd / 0.45) : 0) : 1, y = b.y + 1.25 + Math.sin(T * 2.4 + i) * 0.16; put(this.boxes[this.at[i].g].m, this.at[i].i, b.x, y, b.z, T * 1.6 + i, Math.max(0.0001, on), Math.sin(T * 1.9 + i) * 0.09); if (on > 0.5 && F.halo.length < 70) F.halo.push([b.x, y, b.z, 2.1 + Math.sin(T * 3 + i) * 0.15, GOLD, 0.17]); if (on > 0.9 && Math.random() < dt * 1.1) F.add(b.x + Math.random() - 0.5, y - 0.4, b.z + Math.random() - 0.5, 0.7, 1.3, '#ffe9a0', 0.13, 0.8, 0); }); for (const q of this.boxes) q.m.instanceMatrix.needsUpdate = true;
     const pl = this.pools; pl.coco.count = Math.min(24, r.coconuts.length); r.coconuts.slice(0, 24).forEach((c, i) => { put(pl.coco, i, c.x, c.y + 0.75, c.z, c.h, 1, T * 22); if (Math.random() < dt * 45) F.add(c.x, c.y - 0.4, c.z, 1.2, 1.4, '#cdb98c', 0.32, 0.5, 2); }); pl.mud.count = Math.min(40, r.muds.length); r.muds.slice(0, 40).forEach((m, i) => { const b = this.fresh.get(m) ?? (this.fresh.set(m, T), T), u = (T - b) / 0.45, w = u < 3 ? Math.sin(u * 7) * Math.exp(-u * 1.6) * 0.14 : Math.sin(T * 2 + i) * 0.012; D.position.set(m.x, m.y + 0.04, m.z); D.rotation.set(0, i * 1.7, 0); const z = Math.max(0.05, back(u)); D.scale.set(z * (1 + w), 1 + w * 2, z * (1 - w)); D.updateMatrix(); pl.mud.setMatrixAt(i, D.matrix); });
-    // Vịt lạch bạch: lắc người theo từng bước
-    let n = 0; for (const f of r.ducks) for (let i = 0; i < DUCKS_N && n < 60; i++) { const p = r.duckPos(f, i), dir = Math.cos(f.t * 0.75 - i * 0.28) > 0 ? 1 : -1, w = T * 11 + i * 1.3; D.position.set(p.x, f.y + Math.abs(Math.sin(w)) * 0.13, p.z); D.rotation.set(Math.sin(w * 2) * 0.05, Math.atan2(f.rx * dir, f.rz * dir) + Math.sin(w) * 0.1, Math.sin(w) * 0.2, 'YXZ'); D.scale.setScalar(1.15 * Math.min(1, f.t * 4, (9 - f.t) * 3 + 0.01)); D.updateMatrix(); pl.duck.setMatrixAt(n++, D.matrix); } pl.duck.count = n;
+    // Thú qua đường: mỗi loài một dáng đi
+    for (const m of this.herd) m.count = 0;
+    for (const f of r.ducks) { const q = HERD[f.kind], g = GAIT[q.id], m = this.herd[f.kind]; if (m.count < 40) { const p = r.duckPos(f), dir = Math.cos(f.t * 0.75 + f.ph) > 0 ? 1 : -1, w = T * g.f + f.ph; D.position.set(p.x, f.y + Math.abs(Math.sin(w)) * g.hop, p.z); D.rotation.set(Math.sin(w * 2) * g.nod, Math.atan2(f.rx * dir, f.rz * dir) + Math.sin(w) * g.yaw, Math.sin(w) * g.roll, 'YXZ'); D.scale.setScalar(g.s * Math.max(0.01, Math.min(1, f.t * 4, (9 - f.t) * 3 + 0.01))); D.updateMatrix(); m.setMatrixAt(m.count++, D.matrix); } m.instanceMatrix.needsUpdate = true; }
     pl.rice.count = Math.min(60, r.rices.length); r.rices.slice(0, 60).forEach((q, i) => { const b = this.fresh.get(q) ?? (this.fresh.set(q, T), T), y = 0.5 + Math.sin(T * 3 + i) * 0.15 + (q.t < 0 ? -q.t * 4 : 0); put(pl.rice, i, q.x, y, q.z, T * 2 + i, 1.3 * Math.max(0.05, back((T - b) / 0.4)), Math.sin(T * 2.2 + i) * 0.12); if (F.halo.length < 90) F.halo.push([q.x, y + 1.1, q.z, 1.9, GOLD, 0.2]); if (Math.random() < dt * 1.6) F.add(q.x, y + 1.2, q.z, 0.9, 1.4, '#ffe9a0', 0.13, 0.7, 0); }); for (const m of Object.values(pl)) m.instanceMatrix.needsUpdate = true;
     // Món đồ vừa nhận nảy lên trên đầu, xoay một vòng rồi thu lại
     for (const id of ITEM_IDS) this.shown[id].count = 0; this.pops = this.pops.filter((o) => (o.t += dt) < o.T); for (const o of this.pops) { const v = this.karts[o.k], m = this.shown[o.id]; if (!v || m.count >= 8) continue; const u = o.t / o.T, c = v.root.position, [s, dy] = SHOW[o.id], z = s * o.big * back(u / 0.28) * (1 - ease((u - 0.78) / 0.22)), beat = o.id === 'trong' ? 1 + Math.abs(Math.sin(u * 19)) * 0.14 * (1 - u) : 1; put(m, m.count++, c.x, c.y + 3.35 + v.lift + ease(u / 0.35) * 0.45 + dy * z, c.z, v.root.rotation.y + Math.PI + ease(u / 0.6) * 6.283, Math.max(0.001, z * beat)); F.halo.push([c.x, c.y + 3.8 + v.lift, c.z, 1.5 * o.big, GOLD, 0.3 * Math.sin(Math.min(1, u * 1.05) * Math.PI)]); m.instanceMatrix.needsUpdate = true; }

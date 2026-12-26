@@ -10,7 +10,7 @@ function el(tag: string, cls = '', ...kids: (Node | string)[]) { const e = docum
 const mem = (k: string, v?: string) => { try { if (v !== undefined) localStorage.setItem('gx:' + k, v); return localStorage.getItem('gx:' + k) ?? ''; } catch { return v ?? ''; } };
 const id = mem('id') || mem('id', Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''));
 let pings: number[] = [];
-let lastStep = 0, seen = 0, ws: Sock | null = null, slot = -1, st: PubState | null = null, err = '', ping = 0, shown = '', stop = false, autoGas = mem('auto') !== '0';
+let lastStep = 0, seen = 0, ws: Sock | null = null, slot = -1, st: PubState | null = null, err = '', ping = 0, shown = '', stop = false;
 const tx = (m: unknown) => { ws?.send(m); }, cmd = (k: string, v = '') => tx({ t: 'c', k, v });
 function connect() {
   const w: Sock = (ws = padSock(code, {
@@ -37,17 +37,16 @@ function render(force = false) {
       m.append(el('p', 'note', `${charById(me.char).name} + ${kartById(me.kart).name}`)); const wait = st.players.filter((p) => !p.ready).map((p) => p.name);
       if (host) { seg(MODES, st.cfg.mode, 'mode'); if (st.cfg.mode === 'quick') { const g = el('div', 'tks'); for (const t of TRACKS) { const i = el('img') as HTMLImageElement; i.src = asset(`tracks/${t.id}.webp`); i.alt = ''; const b = el('button', 'tk' + (st.cfg.track === t.id ? ' on' : ''), i, t.name); b.onclick = () => cmd('track', t.id); g.append(b); } m.append(g); } else if (st.cfg.mode === 'cup') seg(CUPS.map((c) => [c.id, `${c.name} · ${c.tracks.length} chặng`] as const), st.cfg.cup, 'cup'); seg(DIFFS, st.cfg.diff, 'diff'); if (wait.length) m.append(el('p', 'note', `Đang chờ ${wait.join(', ')} chọn xong…`)); else act('XUẤT PHÁT', () => cmd('start')); } else m.append(el('p', 'note', 'Xong! Chờ P1 chọn đường đua và bấm xuất phát.')); nav('');
     }
-    const a = el('div', 'seg'), b = el('button', autoGas ? 'on' : '', `Tự ga: ${autoGas ? 'bật' : 'tắt'}`); b.onclick = () => { autoGas = !autoGas; mem('auto', autoGas ? '1' : '0'); render(true); }; a.append(b); m.append(a);
   } else if (host) { if (st.phase === 'pause') { act('Chơi tiếp', () => cmd('resume')); act('Đua lại', () => cmd('restart'), true); } else act(st.cfg.mode === 'cup' ? (st.more ? 'Chặng tiếp theo' : 'Kết thúc') : 'Đua lại', () => cmd('next')); act('Về phòng chờ', () => cmd('lobby'), true); } else m.append(el('p', 'note', st.phase === 'pause' ? 'Đang tạm dừng. Chờ P1 bấm chơi tiếp.' : 'Xem kết quả trên màn hình lớn nhé!'));
   app.replaceChildren(m); m.scrollTop = lastStep === (me.step ?? 0) ? y : 0; lastStep = me.step;
 }
 // ---------- Tay cầm ----------
-const held = new Map<number, number>(); let stick: { id: number; x: number; y: number } | null = null, x = 0, sentX = 9, sentB = -1, lastT = 0, btns: { e: HTMLElement; bit: number }[] = [], base: HTMLElement, nub: HTMLElement, itemEl: HTMLElement, mid: HTMLElement;
-const COL = { gas: '#7fd96b', brake: '#ff8a7a', drift: '#6fd3ff', item: '#ffd54a', look: '#c9b8ff' };
+const held = new Map<number, number>(); let stick: { id: number; x: number; y: number } | null = null, x = 0, sentX = 9, sentB = -1, lastT = 0, btns: { e: HTMLElement; bit: number }[] = [], base: HTMLElement, nub: HTMLElement, itemEl: HTMLElement, nitEl: HTMLElement, mid: HTMLElement;
+const COL = { nitro: '#ff9a3c', brake: '#ff8a7a', drift: '#6fd3ff', item: '#ffd54a', look: '#c9b8ff' };
 function pad() {
   held.clear(); stick = null; x = 0; btns = []; const p = el('div', 'pad'), z = el('div', 'zone'); base = el('div', 'base'); nub = el('div', 'nub'); base.append(nub); base.style.left = '21%'; base.style.top = '62%'; p.append(z, base);
   const add = (cls: string, bit: number, ic: string, t: string, col: string, s: Partial<CSSStyleDeclaration>) => { const b = el('div', cls, el('div', '', el('span', '', ic), t)); b.style.color = col; Object.assign(b.style, s); p.append(b); btns.push({ e: b, bit }); return b; };
-  const R = 'min(19vh,82px)'; add('b', BIT.gas, '▲', 'GA', COL.gas, { left: '79%', top: `calc(62% + ${R})` }); add('b', BIT.brake, '■', 'PHANH', COL.brake, { left: `calc(79% - ${R} * 1.15)`, top: '62%' }); add('b', BIT.drift, '⟳', 'DRIFT', COL.drift, { left: `calc(79% + ${R} * 1.15)`, top: '62%' }); itemEl = add('b', BIT.item, '', 'ĐỒ', COL.item, { left: '79%', top: `calc(62% - ${R})` }).querySelector('span')!;
+  const R = 'min(19vh,82px)'; nitEl = add('b nit', BIT.nitro, '⚡\ufe0e', 'NITRO', COL.nitro, { left: '79%', top: `calc(62% + ${R})` }); add('b', BIT.brake, '■', 'PHANH', COL.brake, { left: `calc(79% - ${R} * 1.15)`, top: '62%' }); add('b', BIT.drift, '⟳', 'DRIFT', COL.drift, { left: `calc(79% + ${R} * 1.15)`, top: '62%' }); itemEl = add('b', BIT.item, '', 'ĐỒ', COL.item, { left: '79%', top: `calc(62% - ${R})` }).querySelector('span')!;
   add('sh', BIT.look, '', 'NHÌN SAU', COL.look, { left: '4%' }); add('sh', BIT.drift, '', 'DRIFT', COL.drift, { right: '4%' }); itemEl.append(icon('qua')); itemEl.style.opacity = '.3'; mid = el('div', 'mid'); const pz = el('div', 'pz', 'Tạm dừng'); pz.onclick = () => cmd('pause'); p.append(mid, pz, el('div', 'rot', 'Xoay ngang điện thoại để cầm lái')); app.replaceChildren(p);
   p.addEventListener('touchstart', touch, { passive: false }); p.addEventListener('touchmove', touch, { passive: false }); p.addEventListener('touchend', touch, { passive: false }); p.addEventListener('touchcancel', touch, { passive: false }); send(true);
 }
@@ -60,9 +59,9 @@ function touch(e: TouchEvent) {
   if (!s) { stick = null; x = 0; nub.style.transform = ''; } else { const r = Math.min(62, innerHeight * 0.17), dx = Math.max(-r, Math.min(r, s.clientX - stick!.x)), v = dx / r; x = Math.abs(v) < 0.1 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.1) / 0.9) ** 1.25; nub.style.transform = `translateX(${dx}px)`; }
   const on = new Set(held.values()); btns.forEach((b, i) => b.e.classList.toggle('on', on.has(i))); send();
 }
-function send(force = false) { let b = 0; for (const i of held.values()) b |= btns[i].bit; if (autoGas && st?.phase === 'race' && !(b & BIT.brake)) b |= BIT.gas; const q = Math.round(x * 100) / 100; if (!force && b === sentB && q === sentX) return; const now = performance.now(); if (!force && b === sentB && now - lastT < 12) return; sentB = b; sentX = q; lastT = now; tx({ t: 'i', x: q, b }); }
+function send(force = false) { let b = 0; for (const i of held.values()) b |= btns[i].bit; const q = Math.round(x * 100) / 100; if (!force && b === sentB && q === sentX) return; const now = performance.now(); if (!force && b === sentB && now - lastT < 12) return; sentB = b; sentX = q; lastT = now; tx({ t: 'i', x: q, b }); }
 setInterval(() => { if (st?.phase === 'race') send(performance.now() - lastT > 200); }, 25);
 const icon = (n: string) => { const i = el('img') as HTMLImageElement; i.src = asset(`items/${n}.webp`); i.alt = ''; return i; };
-function hud(m: { it: string; id?: string; n: number; rk: number; lp: string }) { if (!mid || !itemEl) return; const k = m.id || (m.it ? 'qua' : ''); if (itemEl.dataset.k !== k) { itemEl.dataset.k = k; itemEl.replaceChildren(icon(k || 'qua')); } itemEl.style.opacity = k ? '1' : '.3'; mid.replaceChildren(el('b', '', `#${m.rk}`), m.lp); }
+function hud(m: { it: string; id?: string; n: number; nt?: number; rk: number; lp: string }) { if (!mid || !itemEl) return; const k = m.id || (m.it ? 'qua' : ''); if (itemEl.dataset.k !== k) { itemEl.dataset.k = k; itemEl.replaceChildren(icon(k || 'qua')); } itemEl.style.opacity = k ? '1' : '.3'; const nt = (m.nt ?? 0) / 20; nitEl.style.setProperty('--n', `${nt}`); nitEl.classList.toggle('full', nt >= 1); mid.replaceChildren(el('b', '', `#${m.rk}`), m.lp); }
 addEventListener('gesturestart', (e) => e.preventDefault()); document.addEventListener('visibilitychange', () => { if (!document.hidden && ws && !ws.open() && !stop) connect(); });
 if (code) connect(); else { err = 'Hãy quét mã QR trên màn hình lớn để vào phòng.'; stop = true; } render(true);

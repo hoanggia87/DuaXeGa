@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { ITEM_IDS } from '../../sim/items.ts';
 import { asset } from '../../net.ts';
 import { Button, vars } from '../kit.tsx';
+import { Icon } from '../icons.tsx';
 import { fmt } from '../format.ts';
 import { act, useUi, type Racer } from '../store.ts';
 import { huds, spare, type HudView, type Tone } from './bus.ts';
@@ -14,7 +15,7 @@ function Pane({ r, i, n, rice, laps }: { r: Racer; i: number; n: number; rice: b
   const root = useRef<HTMLDivElement>(null), [x, y, w, h] = rects(n)[i];
   useEffect(() => {
     const el = root.current!, q = (s: string) => el.querySelector<HTMLElement>(s)!, was: Record<string, unknown> = {}, changed = (k: string, v: unknown) => was[k] !== v && ((was[k] = v), true); let msgLeft = 0, chipLeft = 0; const queue: [string, Tone][] = [];
-    const rk = q('.rank'), num = q('.rank b'), time = q('.time'), lap = q('.lapno'), item = q('.item'), img = q('.item img') as HTMLImageElement, count = q('.item b'), speed = q('.speed b'), msg = q('.msg'), warn = q('.warn'), chip = q('.chip'), pips = [...el.querySelectorAll<HTMLElement>('.pips i')], arc = [...el.querySelectorAll<HTMLElement>('.drift i')], drift = q('.drift');
+    const rk = q('.rank'), num = q('.rank b'), time = q('.time'), lap = q('.lapno'), item = q('.item'), img = q('.item img') as HTMLImageElement, count = q('.item b'), speed = q('.speed b'), msg = q('.msg'), warn = q('.warn'), chip = q('.chip'), pips = [...el.querySelectorAll<HTMLElement>('.pips i')], arc = [...el.querySelectorAll<HTMLElement>('.drift i')], drift = q('.drift'), tube = q('.nitro');
     const kick = (e: HTMLElement, c: string) => { e.classList.remove(c); void e.offsetWidth; e.classList.add(c); };
     huds.set(r.slot, {
       map: q('canvas') as HTMLCanvasElement,
@@ -29,6 +30,7 @@ function Pane({ r, i, n, rice, laps }: { r: Racer; i: number; n: number; rice: b
         const id = v.rolling ? ITEM_IDS[Math.floor(performance.now() / 80) % ITEM_IDS.length] : v.item; if (v.item && !v.rolling && was.had !== v.item) kick(item, 'got'); was.had = v.rolling ? '' : v.item; if (was.count !== undefined && v.count < (was.count as number) && !v.rolling) kick(item, 'used'); if (changed('item', id)) { img.hidden = !id; if (id) img.src = asset(`items/${id}.webp`); } if (changed('count', v.count)) count.textContent = v.count > 1 ? `×${v.count}` : '';
         item.classList.toggle('roll', v.rolling); item.classList.toggle('has', !!v.item && !v.rolling);
         const d = Math.round(v.drift * 60) / 60; if (changed('drift', d)) { drift.classList.toggle('on', d > 0); arc.forEach((a, k) => a.style.setProperty('--f', `${Math.max(0, Math.min(1, d - k))}`)); } if (changed('tier', v.tier)) { drift.dataset.t = `${v.tier}`; if (v.tier) kick(drift, 'beat'); }
+        const nt = Math.round(v.nitro * 100) / 100; if (changed('nitro', nt)) el.style.setProperty('--n', `${nt}`); if (changed('full', v.full)) { el.classList.toggle('full', v.full); if (v.full) kick(tube, 'beat'); }
         if (chipLeft > 0) { if ((chipLeft -= dt) <= 0) chip.classList.remove('on'); } else if (queue.length && msgLeft <= 0 && (chipLeft -= dt) < -0.16) { const [text, tone] = queue.shift()!; chip.textContent = text; chip.dataset.tone = tone; kick(chip, 'on'); chipLeft = queue.length ? 0.8 : 1.3; }
         if (msgLeft > 0 && (msgLeft -= dt) <= 0) msg.textContent = ''; if (changed('warn', v.warn)) warn.textContent = v.warn;
       },
@@ -42,6 +44,7 @@ function Pane({ r, i, n, rice, laps }: { r: Racer; i: number; n: number; rice: b
     <div className="map"><canvas width={240} height={240} /></div>
     <div className="rank"><b /><small>/8</small></div>
     <div className="speed"><b /><small>km/h</small></div>
+    <div className="nitro"><Icon name="bolt" /><span><i /></span></div>
     <div className="drift"><i /><i /><i /></div>
     <div className="chip" /><div className="msg" /><div className="warn" />
     {r.touch && <Touch />}

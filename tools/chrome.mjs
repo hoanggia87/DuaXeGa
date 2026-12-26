@@ -1,4 +1,4 @@
-import puppeteer from 'puppeteer-core'; import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path'; import { spawnSync } from 'node:child_process';
+import puppeteer from 'puppeteer-core'; import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path'; import { spawnSync } from 'node:child_process';
 export async function open(url, w, h) {
   const browser = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, userDataDir: mkdtempSync(join(tmpdir(), 'gaxe-')), args: ['--no-first-run', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: w, height: h }, timeout: 30000 });
   process.on('exit', () => browser.process()?.kill('SIGKILL')); /* bài thử hỏng giữa chừng cũng không để sót Chrome chạy ngầm */
@@ -7,4 +7,4 @@ export async function open(url, w, h) {
   browser.close = async () => { browser.process()?.kill('SIGKILL'); }; return { browser, page, errs };
 }
 /** Nén ảnh cho web, cần `brew install webp` */
-export function webp(buf, to) { const r = spawnSync('cwebp', ['-quiet', '-q', '86', '-alpha_q', '95', '-m', '6', '-o', to, '--', '-'], { input: buf }); if (r.status) throw new Error('cwebp: ' + (r.error ?? r.stderr)); }
+export function webp(buf, to) { /* qua file tạm: cwebp có lúc treo khi đọc ảnh từ stdin */ const tmp = join(mkdtempSync(join(tmpdir(), 'gaxe-anh-')), 'a.png'); writeFileSync(tmp, buf); const r = spawnSync('cwebp', ['-quiet', '-q', '86', '-alpha_q', '95', '-m', '6', tmp, '-o', to], { timeout: 15000 }); rmSync(tmp); if (r.status) throw new Error('cwebp: ' + (r.error ?? r.stderr)); }

@@ -40,7 +40,7 @@ struct PadScreen: View {
     @EnvironmentObject var link: Link
     var body: some View {
         ZStack {
-            PadSurface(link: link, accent: UIColor(slotColors[max(0, link.slot) % 4]), item: link.hud.item + (link.hud.count > 1 ? "×\(link.hud.count)" : ""), tilt: link.tilt).ignoresSafeArea()
+            PadSurface(link: link, accent: UIColor(slotColors[max(0, link.slot) % 4]), item: link.hud.item + (link.hud.count > 1 ? "×\(link.hud.count)" : ""), nitro: CGFloat(link.hud.nitro) / 20, tilt: link.tilt).ignoresSafeArea()
             VStack(spacing: 2) { Text("#\(link.hud.rank)").font(.system(size: 38, weight: .black)).foregroundStyle(gold); Text(link.hud.lap).bold(); Text("\(link.ping) ms").font(.caption2).opacity(0.5); Spacer(); Button("Tạm dừng") { link.cmd("pause") }.font(.footnote.bold()).buttonStyle(.bordered).tint(.white) }.padding(.vertical, 12).frame(maxWidth: 110)
         }.defersSystemGestures(on: .all)
     }
@@ -84,7 +84,7 @@ struct Lobby: View {
                     if wait.isEmpty { Button("XUẤT PHÁT") { link.cmd("start") }.buttonStyle(Big()) } else { Text("Đang chờ \(wait) chọn xong…").opacity(0.8) }
                 } else { Text("Xong! Chờ P1 chọn đường đua và bấm xuất phát.").opacity(0.8) }
                 if step > 0 { Button("Quay lại") { link.cmd("back") }.buttonStyle(Big(alt: true)) }
-                Toggle("Tự ga (chỉ cần lái)", isOn: link.$autoGas); Toggle("Nghiêng điện thoại để lái", isOn: link.$tilt)
+                Toggle("Nghiêng điện thoại để lái", isOn: link.$tilt)
             } else if link.isHost {
                 if s.phase == "pause" { Button("Chơi tiếp") { link.cmd("resume") }.buttonStyle(Big()); Button("Đua lại") { link.cmd("restart") }.buttonStyle(Big(alt: true)) } else { Button(s.cfg.mode == "cup" ? (s.more ? "Chặng tiếp theo" : "Kết thúc") : "Đua lại") { link.cmd("next") }.buttonStyle(Big()) }
                 Button("Về phòng chờ") { link.cmd("lobby") }.buttonStyle(Big(alt: true))

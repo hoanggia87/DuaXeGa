@@ -2,7 +2,7 @@ import { clamp, wrapAngle } from './math.ts';
 import { ARENA, type Kart, type Race } from './race.ts';
 
 export function botDrive(r: Race, k: Kart, dt: number) {
-  const I = k.inp; I.gas = true; I.brake = false; I.item = false; I.look = false; let tx = 0, tz = 0;
+  const I = k.inp; I.gas = true; I.brake = false; I.item = false; I.look = false; I.nitro = false; let tx = 0, tz = 0;
   const t = r.track; k.laneT -= dt;
   if (t) {
     if (k.laneT <= 0) { k.laneT = r.rng.range(1.5, 4); k.lane = r.rng.range(-0.6, 0.6) * t.half; }
@@ -12,13 +12,14 @@ export function botDrive(r: Race, k: Kart, dt: number) {
     if (k.skill > 0.5) for (const p of r.pads) { const g = r.gap(p.s, k.loc.s); if (g > 3 && g < 35) lane = p.d; }
     // Né bẫy và vịt
     const dodge = (x: number, z: number, i: number) => { const l = t.locate(x, z, i), g = r.gap(l.s, k.loc.s); if (g > 0 && g < 26 && Math.abs(l.d - lane) < 3) lane = l.d + (l.d > 0 ? -3.6 : 3.6); };
-    if (k.skill > 0.45) { for (const m of r.muds) if ((m.x - k.x) ** 2 + (m.z - k.z) ** 2 < 700) dodge(m.x, m.z, k.loc.i + 12); for (const o of r.ducks) if ((o.x - k.x) ** 2 + (o.z - k.z) ** 2 < 700) { const p = r.duckPos(o, 2); dodge(p.x, p.z, k.loc.i + 12); } }
+    if (k.skill > 0.45) { for (const m of r.muds) if ((m.x - k.x) ** 2 + (m.z - k.z) ** 2 < 700) dodge(m.x, m.z, k.loc.i + 12); for (const o of r.ducks) if ((o.x - k.x) ** 2 + (o.z - k.z) ** 2 < 700) { const p = r.duckPos(o); dodge(p.x, p.z, k.loc.i + 12); } }
     lane = clamp(lane, -t.half * 0.85, t.half * 0.85);
     const p = t.point(k.loc.s + look, lane); tx = p.x; tz = p.z;
     // Drift ở cua dài
     let c = 0; for (let i = 2; i < 20; i += 3) c += t.at(k.loc.i + i).curv; c /= 6;
     if (k.drifting) I.drift = Math.sign(c) === k.drifting && Math.abs(c) > 0.018 && k.charge < 2.7;
     else I.drift = k.skill > 0.6 && Math.abs(c) > 0.034 && k.v > 20 && Math.sign(k.steer) === Math.sign(c) && Math.abs(k.steer) > 0.35;
+    if (k.nitro >= 1 && Math.abs(c) < 0.012 && !k.drifting) I.nitro = true;
   } else {
     I.drift = false;
     let bd = 1e9;
