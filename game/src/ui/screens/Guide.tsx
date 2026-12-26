@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ITEMS, ITEM_IDS } from '../../sim/items.ts';
 import { CUPS } from '../../sim/track.ts';
-import { KEY_ACTS, keyName } from '../../settings.ts';
+import { KEY_ACTS, PHONE, TOUCH, keyName } from '../../settings.ts';
 import { Button, Layer, Pic, vars } from '../kit.tsx';
 import { Icon } from '../icons.tsx';
 import { act, useUi } from '../store.ts';
@@ -22,7 +22,7 @@ export function Guide() {
       {tab === 'start' && <><Step mark="1" name="Quét mã QR trên màn hình lớn">Mở Camera của điện thoại, chĩa vào mã rồi bấm vào đường dẫn. Không cần cài gì thêm. {!online && 'Điện thoại phải dùng chung Wi-Fi với máy này. '}Tối đa 4 người, thiếu người thì máy đua cùng.</Step>
         <Step mark="2" name="Chọn thú và xe trên điện thoại">Mỗi người một con thú, không trùng nhau. Xe nào cũng về nhất được: xe thì vọt nhanh, xe thì ôm cua giỏi.</Step>
         <Step mark="3" name="Người số 1 chọn đường rồi bấm Xuất phát">Xoay ngang điện thoại để cầm lái. Ai về đích trước sau 3 vòng thì thắng.</Step>
-        <Step mark={<Icon name="keyboard" />} name="Chơi một mình?">Bấm Chơi rồi chọn Chơi bằng bàn phím.</Step></>}
+        <Step mark={<Icon name="keyboard" />} name="Chơi một mình?">{PHONE ? 'Bấm Đua ngay ở màn chính, lái luôn trên điện thoại này.' : TOUCH ? 'Bấm Chơi rồi chọn Chơi trên máy này.' : 'Bấm Chơi rồi chọn Chơi bằng bàn phím.'}</Step></>}
       {tab === 'pad' && <><div className="duo"><Phone /><p className="say">Kéo ngón trái sang hai bên để lái. <b>Tự ga</b> đang bật thì chỉ cần lái, không phải giữ GA; bật tắt ở bước chọn đường trên điện thoại.</p></div>
         <h3>Bàn phím</h3><div className="keys">{KEY_ACTS.map(([a, name]) => <div key={a}><span>{name}</span>{keys[a].map((k) => <kbd className="key" key={k}>{keyName(k)}</kbd>)}</div>)}<div><span>Tạm dừng</span><kbd className="key">P</kbd></div></div></>}
       {tab === 'items' && <><p className="say">Tông vào <b>hộp quà</b> trên đường để nhận một món, bấm <b>ĐỒ</b> để dùng. Ai chạy sau hay được món mạnh hơn.</p>

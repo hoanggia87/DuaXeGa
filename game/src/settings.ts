@@ -15,6 +15,8 @@ export const defaultKeys = (): Settings['keys'] => ({ left: ['ArrowLeft', 'KeyA'
 /** Phím đã có việc riêng, không cho gán lại */
 export const RESERVED = ['Escape', 'Enter', 'KeyP', 'KeyM', 'KeyF', 'Tab'];
 export const TOUCH = matchMedia('(pointer:coarse)').matches;
+/** Điện thoại: màn nhỏ, chạm. Máy tính bảng vẫn tính là màn hình lớn */
+export const PHONE = TOUCH && Math.min(screen.width, screen.height) < 600;
 
 const KEY = 'duaxega:settings', media = (q: string) => matchMedia(q).matches;
 const old = load('duaxega:prefs', { roll: true });

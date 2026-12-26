@@ -45,3 +45,6 @@ Về nhất được 3 sao, nhì 2, ba 1; sao, kỷ lục và giải đấu đan
 Âm thanh, nhạc, nhân vật và đường đua đều làm riêng cho game này. Thư viện: three.js, React, PeerJS, ws, qrcode (MIT), font Baloo 2 (OFL), xem `game/public/licenses.txt`.
 
 `./deploy.sh` cập nhật bản online.
+
+## Quảng bá
+Đưa đúng đường dẫn cho từng kênh để Google Analytics biết khách đến từ đâu: `duaxega.lol/tiktok`, `/facebook`, `/youtube`, `/zalo` (khai báo ở `FROM` trong `vite.config.js`). Ảnh hiện ra khi chia sẻ: `game/public/og.jpg`, chụp lại bằng `node tools/og.mjs`. Mở bằng điện thoại thì màn chính có nút Đua ngay, vào đua sau một chạm.

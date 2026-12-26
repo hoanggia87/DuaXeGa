@@ -2,6 +2,7 @@ import { CUPS, TRACKS } from '../../sim/track.ts';
 import { Button, Layer, Pic, vars } from '../kit.tsx';
 import { Comb, Icon } from '../icons.tsx';
 import { act, useUi } from '../store.ts';
+import { PHONE } from '../../settings.ts';
 import { Qr } from './Qr.tsx';
 
 const TILT = [-5, 3, -2, 4, -4, 5, -3];
@@ -20,14 +21,17 @@ export function Tools() {
 }
 export function Home() {
   const p = useUi((s) => s.progress), players = useUi((s) => s.players), stars = Object.values(p.tracks).reduce((a, t) => a + t.stars, 0), max = (TRACKS.length + 1) * 3;
+  const both = CUPS.every((c) => p.saves[c.id]); // điện thoại hẹp: hai giải đang dở nằm chung một hàng
+  const conts = CUPS.map((c) => { const q = p.saves[c.id]; return q && <Button key={c.id} size="l" icon={PHONE && both ? undefined : 'trophy'} className="cont" onClick={() => act.continueCup(c.id)}>{PHONE && both ? 'Tiếp' : 'Đua tiếp'} giải {c.name}<small>Chặng {q.next + 1}/{c.tracks.length} · {c.tracks[q.next].name}</small></Button>; });
   return <Layer className="home" label="Màn chính">
     <div className="home-main">
       <Logo />
-      <p className="lead">Mỗi người một iPhone, cả nhà chung một màn hình.</p>
+      <p className="lead">{PHONE ? 'Đua thử ngay tại đây, hoặc rủ cả nhà chơi chung trên TV.' : 'Mỗi người một iPhone, cả nhà chung một màn hình.'}</p>
       <nav>
-        <Button look="gold" size="xl" icon="play" first onClick={act.play}>Chơi</Button>
-        {CUPS.map((c) => { const s = p.saves[c.id]; return s && <Button key={c.id} size="l" icon="trophy" className="cont" onClick={() => act.continueCup(c.id)}>Đua tiếp giải {c.name}<small>Chặng {s.next + 1}/{c.tracks.length} · {c.tracks[s.next].name}</small></Button>; })}
-        <div className="pair trio"><Button size="l" icon="help" onClick={() => act.guide(true)}>Cách chơi</Button><Button size="l" icon="map" onClick={act.tracks}>Đường đua</Button><Button size="l" icon="gear" onClick={() => act.settings(true)}>Cài đặt</Button></div>
+        <Button look="gold" size="xl" icon="play" first onClick={PHONE ? act.quick : act.play}>{PHONE ? 'Đua ngay' : 'Chơi'}</Button>
+        {PHONE && <Button size="l" icon="screen" onClick={() => act.family(true)}>Cả nhà chơi trên TV</Button>}
+        {PHONE && both ? <div className="pair two">{conts}</div> : conts}
+        <div className="pair trio"><Button size="l" icon="help" onClick={() => act.guide(true)}>Cách chơi</Button><Button size="l" icon="map" onClick={act.tracks}>Đường đua</Button>{PHONE ? <Button size="l" icon="flag" onClick={act.solo}>Chọn xe</Button> : <Button size="l" icon="gear" onClick={() => act.settings(true)}>Cài đặt</Button>}</div>
       </nav>
       {p.races > 0 && <div className="tally" aria-label="Thành tích"><span><Icon name="star" /><b>{stars}</b>/{max} sao</span><span><Icon name="flag" /><b>{p.wins}</b> lần về nhất</span>{p.cups > 0 && <span><Icon name="trophy" /><b>{p.cups}</b> cúp</span>}</div>}
     </div>

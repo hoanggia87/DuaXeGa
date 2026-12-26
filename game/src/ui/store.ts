@@ -15,7 +15,7 @@ export interface Result {
   facts: { icon: string; label: string; value: string }[]; primary: 'next' | 'replay' | 'finish'; nextName: string; cup: boolean;
 }
 export interface Ui {
-  phase: 'lobby' | 'race' | 'pause' | 'results'; at: 'home' | 'play' | 'tracks'; dialog: 'settings' | 'guide' | null;
+  phase: 'lobby' | 'race' | 'pause' | 'results'; at: 'home' | 'play' | 'tracks'; dialog: 'settings' | 'guide' | 'family' | null;
   players: UiPlayer[]; cfg: Cfg; room: { code: string; url: string }; online: boolean; track: TrackInfo | null;
   settings: Settings; progress: Progress; fullscreen: boolean; canFullscreen: boolean; resume: number | null;
   loading: { name: string; track: string | null; tip: string; crew: string[] } | null; intro: { stage: string; name: string; desc: string } | null;
@@ -25,7 +25,7 @@ export interface Actions {
   play(): void; keyboard(): void; home(): void; back(): void; tracks(): void; continueCup(id: CupId): void; start(): void;
   command(slot: number, k: string, v?: string): void; choose(patch: Partial<Cfg>): void;
   pause(): void; resume(): void; skip(): void; restart(): void; lobby(): void; next(): void; nextTrack(): void;
-  set(patch: Partial<Settings>): void; fullscreen(): void; settings(open: boolean): void; guide(open: boolean): void; tick(kind: 'move' | 'ok' | 'back' | 'hover'): void; sting(kind: 'star' | 'record' | 'count', n?: number): void;
+  set(patch: Partial<Settings>): void; fullscreen(): void; settings(open: boolean): void; guide(open: boolean): void; family(open: boolean): void; shared(): void; quick(): void; solo(): void; tick(kind: 'move' | 'ok' | 'back' | 'hover'): void; sting(kind: 'star' | 'record' | 'count', n?: number): void;
 }
 export const act = {} as Actions;
 

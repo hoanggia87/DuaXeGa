@@ -1,0 +1,4 @@
+// Chụp ảnh hiện ra khi chia sẻ đường dẫn (Facebook, Zalo…). node tools/og.mjs [giây chờ cảnh đẹp=3]
+import { open } from './chrome.mjs'; const root = new URL('../', import.meta.url).pathname, { browser, page } = await open('http://localhost:4910', 1200, 630);
+await page.waitForFunction(() => document.querySelector('.home') && window.__g?.code); await page.addStyleTag({ content: '.home nav,.tools,.scan,.tally{display:none!important}.lead{font-size:1.9rem!important}.logo{font-size:10rem!important}' });
+await page.evaluate(() => { document.querySelector('.lead').textContent = 'Điện thoại làm tay cầm, cả nhà chung một màn hình'; }); await new Promise((r) => setTimeout(r, +(process.argv[2] ?? 3) * 1000)); await page.screenshot({ path: `${root}game/public/og.jpg`, type: 'jpeg', quality: 86 }); console.log('ok'); await browser.close(); process.exit(0);

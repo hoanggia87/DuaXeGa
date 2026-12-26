@@ -18,8 +18,8 @@ import { MODELS } from './render/items.ts';
 import { matte } from './render/mesher.ts';
 import { Audio } from './audio.ts';
 import { ONLINE, hostSock, type Sock } from './net.ts';
-import { startGa, track as stat } from './ga.ts';
-startGa();
+import { cleanUrl, startGa, track as stat } from './ga.ts';
+startGa(); cleanUrl();
 import { BIT, DIFFS, MODES, SLOT_COLORS, type Cfg, type PubState } from './proto.ts';
 import { load, save } from './storage.ts';
 import { TOUCH, saveSettings, settings, type KeyAct, type Settings } from './settings.ts';
@@ -249,7 +249,10 @@ Object.assign(act, {
   nextTrack() { if (cfg.mode === 'rice') cfg.mode = 'quick'; else cfg.track = TRACKS[(TRACKS.findIndex((t) => t.id === cfg.track) + 1) % TRACKS.length].id; saveCfg(); startRace(); },
   set(patch: Partial<Settings>) { Object.assign(settings, patch); saveSettings(); if (patch.quality) applyQuality(); if ('tilt' in patch || 'calm' in patch) applyView(); if ('music' in patch || 'sfx' in patch || 'muted' in patch) applySound(); sync(); },
   fullscreen() { if (canFullscreen) void (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen()).catch(() => {}); },
-  settings: (open) => ui.set({ dialog: open ? 'settings' : null }), guide: (open) => { ui.set({ dialog: open ? 'guide' : null }); if (open) stat('guide_open', { from: phase }); }, sting: (kind, n) => snd.sting(kind, n), tick: (kind) => { if (kind === 'hover') return snd.tap(0.045); snd.unlock(); if (kind === 'move') snd.tap(); else snd.blip(kind === 'ok'); },
+  settings: (open) => ui.set({ dialog: open ? 'settings' : null }), family: (open) => ui.set({ dialog: open ? 'family' : null }), shared: () => stat('share', { method: 'phone_home' }),
+  /* Điện thoại: một chạm là vào đua, dùng chú gà và đường đang chọn */ quick() { if (loading || phase !== 'lobby') return; resume = null; cfg.mode = 'quick'; if (!players.has(KB)) toggleKb(); const p = players.get(KB); if (!p) return; if (!list().some((o) => o !== p && o.char === 'ga')) p.char = 'ga'; p.step = 2; at = 'play'; if (allReady()) begin(); else refresh(); },
+  solo() { if (!players.has(KB)) toggleKb(); else { at = 'play'; refresh(); } },
+  guide: (open) => { ui.set({ dialog: open ? 'guide' : null }); if (open) stat('guide_open', { from: phase }); }, sting: (kind, n) => snd.sting(kind, n), tick: (kind) => { if (kind === 'hover') return snd.tap(0.045); snd.unlock(); if (kind === 'move') snd.tap(); else snd.blip(kind === 'ok'); },
 } satisfies typeof act);
 
 // ---------- HUD ----------
