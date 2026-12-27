@@ -6,7 +6,7 @@ const b = await open(`${url}pad.html`, 760, 360), p = b.page; await p.evaluateOn
   if (chan) { const R = window.RTCPeerConnection; window.RTCPeerConnection = class extends R { constructor(c) { super({ ...c, iceTransportPolicy: 'relay' }); } }; }
 }, chan);
 const t0 = Date.now(); await p.goto(`${url}pad.html?r=${code}`); await p.waitForSelector('.ch.on', { timeout: 25000 }); console.log(`vào phòng sau ${((Date.now() - t0) / 1000).toFixed(1)} giây, số lần mở trạm: ${await p.evaluate(() => window.__tram)}`);
-assert.equal(await p.evaluate(() => window.__tram), chan ? 1 : 0);
+for (let i = 0; i < 20; i++) { await wait(150); assert.ok(await p.$('.ch.on'), 'vào phòng rồi lại rớt'); } assert.equal(await p.evaluate(() => window.__tram), chan ? 1 : 0);
 for (let i = 0; i < 2; i++) { await p.evaluate(() => [...document.querySelectorAll('.nav .act')].pop().click()); await wait(700); } await p.waitForFunction(() => [...document.querySelectorAll('.act')].some((x) => x.textContent === 'XUẤT PHÁT'), { timeout: 8000 }); await p.evaluate(() => [...document.querySelectorAll('.act')].find((x) => x.textContent === 'XUẤT PHÁT').click());
 const k = () => a.page.evaluate(() => { const q = window.__g.race.karts.find((x) => x.e.human); return q && { v: q.v | 0, auto: q.auto }; });
 await a.page.waitForFunction(() => window.__g.phase === 'race' && window.__g.race.time > 3 && window.__g.race.karts.some((q) => q.e.human), { timeout: 25000 }); assert.equal((await k()).auto, false);
