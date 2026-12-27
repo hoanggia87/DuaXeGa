@@ -21,8 +21,8 @@ export function Tools() {
 }
 export function Home() {
   const p = useUi((s) => s.progress), players = useUi((s) => s.players), stars = Object.values(p.tracks).reduce((a, t) => a + t.stars, 0), max = (TRACKS.length + 1) * 3;
-  const both = CUPS.every((c) => p.saves[c.id]); // điện thoại hẹp: hai giải đang dở nằm chung một hàng
-  const conts = CUPS.map((c) => { const q = p.saves[c.id]; return q && <Button key={c.id} size="l" icon={PHONE && both ? undefined : 'trophy'} className="cont" onClick={() => act.continueCup(c.id)}>{PHONE && both ? 'Tiếp' : 'Đua tiếp'} giải {c.name}<small>Chặng {q.next + 1}/{c.tracks.length} · {c.tracks[q.next].name}</small></Button>; });
+  const open = CUPS.filter((c) => p.saves[c.id]).length, both = PHONE ? open > 1 : open > 2; // nhiều giải đang dở thì các nút nằm chung một hàng
+  const conts = CUPS.map((c) => { const q = p.saves[c.id]; return q && <Button key={c.id} size="l" icon={both ? undefined : 'trophy'} className="cont" onClick={() => act.continueCup(c.id)}>{open > 2 ? c.name : `${both ? 'Tiếp' : 'Đua tiếp'} giải ${c.name}`}<small>Chặng {q.next + 1}/{c.tracks.length}{open < 3 && ` · ${c.tracks[q.next].name}`}</small></Button>; });
   return <Layer className="home" label="Màn chính">
     <div className="home-main">
       <Logo />
@@ -30,7 +30,7 @@ export function Home() {
       <nav>
         <Button look="gold" size="xl" icon="play" first onClick={PHONE ? act.quick : act.play}>{PHONE ? 'Đua ngay' : 'Chơi'}</Button>
         {PHONE && <Button size="l" icon="screen" onClick={() => act.family(true)}>Cả nhà chơi trên TV</Button>}
-        {PHONE && both ? <div className="pair two">{conts}</div> : conts}
+        {both ? <div className="pair two">{conts}</div> : conts}
         <div className="pair trio"><Button size="l" icon="help" onClick={() => act.guide(true)}>Cách chơi</Button><Button size="l" icon="map" onClick={act.tracks}>Đường đua</Button>{PHONE ? <Button size="l" icon="flag" onClick={act.solo}>Chọn xe</Button> : <Button size="l" icon="gear" onClick={() => act.settings(true)}>Cài đặt</Button>}</div>
       </nav>
       {p.races > 0 && <div className="tally" aria-label="Thành tích"><span><Icon name="star" /><b>{stars}</b>/{max} sao</span><span><Icon name="flag" /><b>{p.wins}</b> lần về nhất</span>{p.cups > 0 && <span><Icon name="trophy" /><b>{p.cups}</b> cúp</span>}</div>}

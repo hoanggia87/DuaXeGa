@@ -2,7 +2,7 @@ import '../font.css';
 import { CHARACTERS } from '../sim/characters.ts';
 import { KARTS, STATS, kartById, mix } from '../sim/karts.ts';
 import { charById } from '../sim/characters.ts';
-import { CUPS, TRACKS } from '../sim/track.ts';
+import { CUPS } from '../sim/track.ts';
 import { ONLINE, asset, padSock, type Sock } from '../net.ts';
 import { BIT, DIFFS, MODES, SLOT_COLORS, type PubState } from '../proto.ts';
 const app = document.querySelector<HTMLElement>('#app')!, code = (new URLSearchParams(location.search).get('r') ?? '').toUpperCase();
@@ -35,7 +35,7 @@ function render(force = false) {
       const ch = charById(me.char), kd = kartById(me.kart), sb = el('div', 'stats'); for (const [k, t] of STATS) { const i = el('i'); i.style.width = ((kart ? mix(ch, kd, k) : ch[k]) / 5) * 100 + '%'; sb.append(el('span', '', t), el('div', '', i)); } m.append(sb); nav(kart ? 'Chọn xe này' : 'Chọn tay đua này');
     } else {
       m.append(el('p', 'note', `${charById(me.char).name} + ${kartById(me.kart).name}`)); const wait = st.players.filter((p) => !p.ready).map((p) => p.name);
-      if (host) { seg(MODES, st.cfg.mode, 'mode'); if (st.cfg.mode === 'quick') { const g = el('div', 'tks'); for (const t of TRACKS) { const i = el('img') as HTMLImageElement; i.src = asset(`tracks/${t.id}.webp`); i.alt = ''; const b = el('button', 'tk' + (st.cfg.track === t.id ? ' on' : ''), i, t.name); b.onclick = () => cmd('track', t.id); g.append(b); } m.append(g); } else if (st.cfg.mode === 'cup') seg(CUPS.map((c) => [c.id, `${c.name} · ${c.tracks.length} chặng`] as const), st.cfg.cup, 'cup'); seg(DIFFS, st.cfg.diff, 'diff'); if (wait.length) m.append(el('p', 'note', `Đang chờ ${wait.join(', ')} chọn xong…`)); else act('XUẤT PHÁT', () => cmd('start')); } else m.append(el('p', 'note', 'Xong! Chờ P1 chọn đường đua và bấm xuất phát.')); nav('');
+      if (host) { seg(MODES, st.cfg.mode, 'mode'); if (st.cfg.mode === 'quick') { for (const c of CUPS) { m.append(el('p', 'note', c.name)); const g = el('div', 'tks'); for (const t of c.tracks) { const i = el('img') as HTMLImageElement; i.src = asset(`tracks/${t.id}.webp`); i.alt = ''; const b = el('button', 'tk' + (st.cfg.track === t.id ? ' on' : ''), i, t.name); b.onclick = () => cmd('track', t.id); g.append(b); } m.append(g); } } else if (st.cfg.mode === 'cup') seg(CUPS.map((c) => [c.id, `${c.name} · ${c.tracks.length} chặng`] as const), st.cfg.cup, 'cup'); seg(DIFFS, st.cfg.diff, 'diff'); if (wait.length) m.append(el('p', 'note', `Đang chờ ${wait.join(', ')} chọn xong…`)); else act('XUẤT PHÁT', () => cmd('start')); } else m.append(el('p', 'note', 'Xong! Chờ P1 chọn đường đua và bấm xuất phát.')); nav('');
     }
   } else if (host) { if (st.phase === 'pause') { act('Chơi tiếp', () => cmd('resume')); act('Đua lại', () => cmd('restart'), true); } else act(st.cfg.mode === 'cup' ? (st.more ? 'Chặng tiếp theo' : 'Kết thúc') : 'Đua lại', () => cmd('next')); act('Về phòng chờ', () => cmd('lobby'), true); } else m.append(el('p', 'note', st.phase === 'pause' ? 'Đang tạm dừng. Chờ P1 bấm chơi tiếp.' : 'Xem kết quả trên màn hình lớn nhé!'));
   app.replaceChildren(m); m.scrollTop = lastStep === (me.step ?? 0) ? y : 0; lastStep = me.step;
