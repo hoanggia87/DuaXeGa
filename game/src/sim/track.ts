@@ -1,5 +1,5 @@
 import { clamp, wrapAngle } from './math.ts';
-import { MORE, type MapId } from './tracks/index.ts';
+import { MORE, SCENIC, type MapId } from './tracks/index.ts';
 export type Theme = 'saigon' | 'benthanh' | 'hoian' | 'mientay' | 'taybac' | MapId;
 export interface TrackDef {
   id: string; name: string; desc: string; theme: Theme;
@@ -86,13 +86,14 @@ export const TRACKS: TrackDef[] = [
   { id: 'taybac', name: 'Đèo Tây Bắc', desc: 'Dốc cao trên biển mây, ruộng bậc thang, có đoạn sương mù mịt', theme: 'taybac', half: 7.2, shoulder: 2.8,
     pts: [[0, -130, 0], [45, -126, 1], [88, -108, 5], [116, -76, 11], [112, -40, 17], [128, -4, 23], [122, 36, 29], [92, 64, 34], [82, 98, 38], [48, 122, 41], [8, 112, 42], [-28, 126, 40], [-64, 114, 35], [-84, 80, 29], [-114, 58, 23], [-126, 20, 17], [-104, -14, 12], [-112, -52, 7], [-92, -92, 3], [-46, -122, 0.4]],
     boxes: [0.12, 0.33, 0.56, 0.8], pads: [[0.05, 0], [0.22, 0], [0.38, 2], [0.72, -2]], jumps: [0.88], fog: [[0.27, 0.4], [0.64, 0.75]] },
-  ...MORE,
+  ...MORE, ...SCENIC,
 ];
-/** Hai giải đấu, mỗi giải là một chuỗi chặng */
-export type CupId = 'vung' | 'tinh';
+/** Ba giải đấu, mỗi giải là một chuỗi chặng */
+export type CupId = 'vung' | 'tinh' | 'canh';
 export const CUPS: { id: CupId; name: string; note: string; tracks: TrackDef[] }[] = [
   { id: 'vung', name: 'Năm Vùng', note: 'Đua lần lượt 5 vùng miền, cộng điểm.', tracks: TRACKS.slice(0, 5) },
-  { id: 'tinh', name: 'Tỉnh Thành', note: 'Tám chặng từ Đà Lạt ra Hà Nội, cộng điểm.', tracks: TRACKS.slice(5) },
+  { id: 'tinh', name: 'Tỉnh Thành', note: 'Tám chặng từ Đà Lạt ra Hà Nội, cộng điểm.', tracks: MORE },
+  { id: 'canh', name: 'Cảnh Đẹp', note: 'Mười chặng từ Cao Bằng vào Đồng Nai, cộng điểm.', tracks: SCENIC },
 ];
 export const cupById = (id: string) => CUPS.find((c) => c.id === id) ?? CUPS[0];
 export const trackById = (id: string) => TRACKS.find((t) => t.id === id) ?? TRACKS[0];

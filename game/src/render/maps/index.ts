@@ -12,6 +12,16 @@ import halong from './halong.ts';
 import tayninh from './tayninh.ts';
 import ninhthuan from './ninhthuan.ts';
 import hanoi from './hanoi.ts';
+import caobang from './caobang.ts';
+import langson from './langson.ts';
+import yenbai from './yenbai.ts';
+import thanhhoa from './thanhhoa.ts';
+import kontum from './kontum.ts';
+import gialai from './gialai.ts';
+import phuyen from './phuyen.ts';
+import daknong from './daknong.ts';
+import binhthuan from './binhthuan.ts';
+import dongnai from './dongnai.ts';
 /** Toàn bộ phần nhìn và nghe của một bản đồ. world.ts, view.ts, audio.ts chỉ đọc từ đây, không rẽ nhánh theo tên bản đồ */
 export interface MapArt {
   look: Look; grade: Grade; motes: MoteKind; /** Các lớp núi xa [màu, cao], từ xa tới gần */ ridges: [string, number][];
@@ -31,5 +41,5 @@ export interface MapArt {
   song: { bpm: number; root: number; scale: 'penta' | 'minor'; seed: number; chords: number[]; lead: OscillatorType };
   /** Dựng địa danh và cảnh vật */ build(w: World, t: Track, r: Rng, bx: number[]): void;
 }
-export const ART: Record<MapId, MapArt> = { dalat, vungtau, phuquoc, cantho, halong, tayninh, ninhthuan, hanoi };
+export const ART: Record<MapId, MapArt> = { dalat, vungtau, phuquoc, cantho, halong, tayninh, ninhthuan, hanoi, caobang, langson, yenbai, thanhhoa, kontum, gialai, phuyen, daknong, binhthuan, dongnai };
 export const artOf = (id: string) => (ART as Record<string, MapArt | undefined>)[id];
