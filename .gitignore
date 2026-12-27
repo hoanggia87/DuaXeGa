@@ -5,3 +5,4 @@ ios/*.xcodeproj
 .DS_Store
 dist-pages
 ios/Info.plist
+.wrangler

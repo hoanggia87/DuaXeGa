@@ -3,7 +3,7 @@
 Game đua xe thú chơi chung trên một màn hình lớn, dùng iPhone làm tay cầm. Chạy trong mạng Wi-Fi nhà, tối đa 4 người.
 
 ## Chơi online
-Mở **https://duaxega.lol/** trên máy tính nối TV, quét mã QR bằng Camera iPhone. Điện thoại nối thẳng với màn hình bằng WebRTC, máy chủ công cộng của PeerJS chỉ giúp hai bên tìm thấy nhau. Nên dùng chung Wi-Fi.
+Mở **https://duaxega.lol/** trên máy tính nối TV, quét mã QR bằng Camera iPhone. Điện thoại nối thẳng với màn hình bằng WebRTC, máy chủ công cộng của PeerJS chỉ giúp hai bên tìm thấy nhau. Nên dùng chung Wi-Fi. Khi không nối thẳng được (điện thoại dùng 4G, Wi-Fi chặn), tín hiệu đi qua trạm dự phòng trong `tram/` chạy trên Cloudflare Workers gói miễn phí; quá hạn mức trong ngày thì trạm nghỉ tới hôm sau. Đưa trạm lên: `npx wrangler@4 deploy -c tram/wrangler.jsonc` (cần Node 22 hoặc 24). Thử: `node tools/tram.mjs https://duaxega.lol/`.
 
 ## Chơi trong mạng nhà (không cần internet)
 1. `./run.sh`: trình duyệt tự mở, nhấn **F** để toàn màn hình. Nối máy với TV nếu muốn.
