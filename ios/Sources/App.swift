@@ -39,10 +39,37 @@ struct Root: View {
 struct PadScreen: View {
     @EnvironmentObject var link: Link
     var body: some View {
+        let c = slotColors[max(0, link.slot) % 4]
+        GeometryReader { q in
+            ZStack {
+                RadialGradient(colors: [c.opacity(0.42), .clear], center: .init(x: 0.5, y: 0.45), startRadius: 0, endRadius: q.size.width * 0.5)
+                PadSurface(link: link, accent: UIColor(c), item: link.hud.item, count: link.hud.count, nitro: CGFloat(link.hud.nitro) / 20, tilt: link.tilt)
+                VStack(spacing: q.size.height * 0.04) {
+                    RacerCard(me: link.me, hud: link.hud, color: c, h: q.size.height * 0.74).frame(width: min(q.size.width * 0.28, 320), height: q.size.height * 0.74).allowsHitTesting(false)
+                    Button { link.cmd("pause") } label: { Label("Tạm dừng", systemImage: "pause.fill").font(.subheadline.weight(.heavy)).padding(.horizontal, 18).padding(.vertical, 9).background(LinearGradient(colors: [Color(red: 0.353, green: 0.255, blue: 0.502), Color(red: 0.227, green: 0.153, blue: 0.349)], startPoint: .top, endPoint: .bottom), in: .capsule) }.buttonStyle(.plain)
+                }.offset(x: -q.size.width * 0.01)
+            }
+        }.ignoresSafeArea().defersSystemGestures(on: .all)
+    }
+}
+/// Thẻ giữa tay cầm: hạng hiện tại, số vòng, nhân vật và xe đã chọn
+struct RacerCard: View {
+    let me: PubPlayer?, hud: Hud, color: Color, h: CGFloat
+    var body: some View {
+        let medal = [gold, Color(red: 0.91, green: 0.94, blue: 0.98), Color(red: 1, green: 0.67, blue: 0.42)], tint = hud.rank >= 1 && hud.rank <= 3 ? medal[hud.rank - 1] : Color(red: 1, green: 0.94, blue: 0.81)
         ZStack {
-            PadSurface(link: link, accent: UIColor(slotColors[max(0, link.slot) % 4]), item: link.hud.item + (link.hud.count > 1 ? "×\(link.hud.count)" : ""), nitro: CGFloat(link.hud.nitro) / 20, tilt: link.tilt).ignoresSafeArea()
-            VStack(spacing: 2) { Text("#\(link.hud.rank)").font(.system(size: 38, weight: .black)).foregroundStyle(gold); Text(link.hud.lap).bold(); Text("\(link.ping) ms").font(.caption2).opacity(0.5); Spacer(); Button("Tạm dừng") { link.cmd("pause") }.font(.footnote.bold()).buttonStyle(.bordered).tint(.white) }.padding(.vertical, 12).frame(maxWidth: 110)
-        }.defersSystemGestures(on: .all)
+            RoundedRectangle(cornerRadius: 16).fill(RadialGradient(colors: [color, color.opacity(0.45)], center: .init(x: 0.5, y: 0.62), startRadius: 0, endRadius: h * 0.75)).background(ink, in: .rect(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color(red: 1, green: 0.965, blue: 0.88), lineWidth: 4))
+            if let me {
+                Image(me.char).resizable().scaledToFit().frame(height: h * 0.6).offset(x: h * 0.05, y: -h * 0.04)
+                Image("k_" + me.kart).resizable().scaledToFit().frame(height: h * 0.62).offset(x: -h * 0.03, y: h * 0.17)
+                Text(me.name).font(.system(size: h * 0.075, weight: .heavy)).lineLimit(1).shadow(color: .black.opacity(0.6), radius: 2, y: 1).padding(.horizontal, 12).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, h * 0.03)
+            }
+            HStack(alignment: .top) {
+                VStack(spacing: -h * 0.03) { Text("HẠNG").font(.system(size: h * 0.055, weight: .heavy)); Text(hud.rank > 0 ? "\(hud.rank)" : "–").font(.system(size: h * 0.25, weight: .black)).foregroundStyle(tint).shadow(color: ink, radius: 0, y: 3).contentTransition(.numericText()).animation(.spring(duration: 0.35), value: hud.rank) }
+                Spacer()
+                if !hud.lap.isEmpty { Text(hud.lap.contains("bông") ? hud.lap : "Vòng \(hud.lap)").font(.system(size: h * 0.06, weight: .heavy)).padding(.horizontal, 9).padding(.vertical, 3).background(ink.opacity(0.8), in: .capsule) }
+            }.padding(h * 0.05).frame(maxHeight: .infinity, alignment: .top)
+        }
     }
 }
 struct Big: ButtonStyle { var alt = false; func makeBody(configuration c: Configuration) -> some View { c.label.font(.title3.weight(.heavy)).frame(maxWidth: .infinity).padding(.vertical, 15).background(alt ? Color.white.opacity(0.13) : gold, in: .rect(cornerRadius: 16)).foregroundStyle(alt ? .white : ink).opacity(c.isPressed ? 0.7 : 1) } }

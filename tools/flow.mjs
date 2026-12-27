@@ -1,5 +1,5 @@
-// Đi hết một giải đấu (tua nhanh; `vung` 5 chặng hoặc `tinh` 8 chặng), kèm rớt mạng/vào lại, người thứ 5, tạm dừng.
-import WebSocket from 'ws'; import assert from 'node:assert/strict'; import { open } from './chrome.mjs'; const out = process.argv[2], GIAI = process.argv[3] ?? 'vung', N = { vung: 5, tinh: 8 }[GIAI], wait = (m) => new Promise((r) => setTimeout(r, m));
+// Đi hết một giải đấu (tua nhanh; `vung` 5 chặng, `tinh` 8 chặng, `canh` 10 chặng), kèm rớt mạng/vào lại, người thứ 5, tạm dừng.
+import WebSocket from 'ws'; import assert from 'node:assert/strict'; import { open } from './chrome.mjs'; const out = process.argv[2], GIAI = process.argv[3] ?? 'vung', N = { vung: 5, tinh: 8, canh: 10 }[GIAI], wait = (m) => new Promise((r) => setTimeout(r, m));
 const { browser, page, errs } = await open('http://localhost:4910', 1280, 720); await page.waitForFunction(() => window.__g.code); const code = await page.evaluate(() => window.__g.code);
 const join = (id, name) => new Promise((ok) => { const w = new WebSocket('ws://localhost:4910/ws'), p = { w, st: null, err: '', slot: -1 }; w.on('open', () => w.send(JSON.stringify({ t: 'join', r: code, id, name }))); w.on('message', (d) => { const m = JSON.parse(d); if (m.t === 'joined') p.slot = m.s; if (m.t === 'err') p.err = m.m; if (m.t === 's') p.st = m; }); setTimeout(() => ok(p), 250); });
 const P = []; for (let i = 0; i < 4; i++) P.push(await join('f' + i, 'N' + i)); const extra = await join('f9', 'Thừa'); assert.match(extra.err, /đủ 4/); assert.deepEqual(P.map((p) => p.slot), [0, 1, 2, 3]);

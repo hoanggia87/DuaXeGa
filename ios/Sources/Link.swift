@@ -6,7 +6,7 @@ struct Cfg: Decodable, Equatable { var mode = "quick", cup: String? = nil, track
 struct PubState: Decodable, Equatable { let phase: String; let host: Int; let cfg: Cfg; let players: [PubPlayer]; let more: Bool }
 struct Hud: Equatable { var item = "", count = 0, nitro = 0, rank = 0, lap = "" }
 
-enum Bit { static let brake = 2, drift = 4, item = 8, look = 16, nitro = 32 }
+enum Bit { static let drift = 4, item = 8, nitro = 32 }
 
 /// Giữ kết nối WebSocket tới màn hình lớn, tự nối lại khi rớt mạng.
 @MainActor final class Link: ObservableObject {
@@ -74,7 +74,7 @@ enum Bit { static let brake = 2, drift = 4, item = 8, look = 16, nitro = 32 }
         case "err": status = .failed(m["m"] as? String ?? "Không vào được phòng"); gen += 1; task?.cancel(); timer?.invalidate()
         case "s": if let s = try? JSONDecoder().decode(PubState.self, from: d), s != state { if s.phase != "race" { bits = 0; x = 0 }; state = s }
         case "nohost": state = nil
-        case "h": hud = Hud(item: m["it"] as? String ?? "", count: m["n"] as? Int ?? 0, nitro: m["nt"] as? Int ?? 0, rank: m["rk"] as? Int ?? 0, lap: m["lp"] as? String ?? "")
+        case "h": hud = Hud(item: m["id"] as? String ?? "", count: m["n"] as? Int ?? 0, nitro: m["nt"] as? Int ?? 0, rank: m["rk"] as? Int ?? 0, lap: m["lp"] as? String ?? "")
         case "f": haptics.play(m["k"] as? String ?? "", (m["v"] as? NSNumber)?.doubleValue ?? 0)
         case "p": if let ts = (m["ts"] as? NSNumber)?.doubleValue { pings = Array((pings + [CACurrentMediaTime() * 1000 - ts]).suffix(5)); ping = Int(pings.sorted()[pings.count / 2].rounded()) }
         default: break

@@ -55,3 +55,10 @@ test('Thả Thú mỗi lần một con, đủ bảy loài', () => {
   const r = solo(), seen = {}; for (let i = 0; i < 400; i++) { r.karts[0].item = 'vit'; r.karts[0].itemN = 1; r.useItem(r.karts[0]); assert.equal(r.ducks.length, 1); const d = r.ducks.pop(); seen[HERD[d.kind].id] = (seen[HERD[d.kind].id] ?? 0) + 1; }
   console.log(JSON.stringify(seen)); assert.deepEqual(Object.keys(seen).sort(), ['bo', 'cho', 'chuot', 'de', 'meo', 'ran', 'vit']); assert.ok(Math.min(...Object.values(seen)) > 30);
 });
+test('người chơi không có nút lùi: đâm đầu vào rào hay rào sân lúa kiểu gì cũng tự chạy lại được', () => {
+  for (const mode of ['race', 'rice']) for (const ang of [0.5, 1, 1.5, Math.PI / 2, 2, 2.8, -0.5, -1.5, -Math.PI / 2, -2.6]) for (const x of [-1, 0, 1]) {
+    const r = new Race({ mode, track: TRACKS[0], laps: 3, diff: 'normal', seed: 5, entrants: bots().map((e, i) => (i ? e : { ...e, human: true })) }), k = r.karts[0]; while (r.time < 0.2) r.step(1 / 60);
+    k.h += ang; let slow = 0, worst = 0; for (let i = 0; i < 60 * 12; i++) { k.item = null; k.inp = { ...noInput(), gas: true, x }; r.step(1 / 60); slow = k.v < 5 && k.stun <= 0 ? slow + 1 / 60 : 0; worst = Math.max(worst, slow); }
+    assert.ok(worst < 3, `${mode} góc ${ang.toFixed(2)} lái ${x}: kẹt ${worst.toFixed(1)} giây`);
+  }
+});

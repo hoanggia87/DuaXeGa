@@ -1,0 +1,9 @@
+/* Hai nút của tay cầm, dùng chung cho điện thoại (pad.ts) và nút chạm khi chơi một mình (Touch.tsx).
+   Phần tử cha giữ trạng thái: biến --n là mực Nitro 0..1, lớp "full" khi đầy, lớp "armed" khi đang cầm món đồ. */
+const svg = (d: string, cls = '') => `<svg class="ki ${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+/** Lưỡi lửa mọc quanh nút: phía trên cao, phía dưới thấp, lệch nhịp nhau cho tự nhiên */
+const tongues = Array.from({ length: 18 }, (_, i) => { const a = i * 20, up = (1 + Math.cos((a * Math.PI) / 180)) / 2; return `<i style="--a:${a}deg;--h:${((0.5 + up * 0.62) * [1, 0.78, 1.12][i % 3]).toFixed(2)};--w:${-((i * 0.37) % 1).toFixed(2)}s"></i>`; }).join('');
+const DRIFT = svg('<path d="M3 19.500c5.500.2 9.200-1.300 11-5.200M7.500 21c6 .2 10.300-1.900 12-6.800M4 14.800c3.600.1 6-.9 7.300-3.300" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/><path d="M11 9.800l5.800-7.300 4.400 8.600-3.600-.6-2.200 2.600z" fill="currentColor"/>');
+const FLAME = svg('<path d="M12.600 1.800c.7 3.600-1.200 5.300-2.900 7.300-.6-1-.8-1.900-.7-3-2.800 2.300-4.700 5.400-4.700 8.700 0 4.500 3.400 7.600 7.700 7.600s7.700-3.100 7.700-7.500c0-5.400-4.300-8-7.100-13.100z" fill="currentColor"/><path d="M12.200 11.500c.3 1.900-2.700 3.100-2.700 5.700 0 1.700 1.100 2.900 2.600 2.900s2.700-1.100 2.700-2.900c0-2.200-1.600-3.200-2.600-5.700z" fill="#fff3b8"/>');
+export const BOOST_KEY = `<span class="kfire">${tongues}</span><svg class="kring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><circle class="lv" cx="50" cy="50" r="46" pathLength="100"/></svg><span class="kcap"><span class="f1">${DRIFT}<b>DRIFT</b></span><span class="f2">${FLAME}<b>NITRO</b></span></span><em>BẤM!</em>`;
+export const ITEM_KEY = `<span class="krays"></span><span class="kcap"><img alt="" src=""><b>ĐỒ</b></span><u></u><em>SẴN SÀNG</em>`;

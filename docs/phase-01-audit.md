@@ -243,3 +243,12 @@ Thời gian vẽ một khung hình, 4 người, 1920×1080, M1 Pro, đo bằng `
 - **Phỏng theo, chưa đối chiếu được ảnh thật:** tượng đài Quảng trường 16 Tháng 4, cổng Mộc Bài, cổng Nghinh Phong, cổng Vườn quốc gia Phú Quốc, cảng Tuần Châu, màu Dinh Bảo Đại.
 - **Khác thật có chủ ý:** dây cầu Bãi Cháy tỏa ra hai mép để không chắn đường chạy; khoảng cách địa lý được nén lại; khe hở Cầu Hôn và Tháp Rùa phóng to cho dễ thấy.
 
+
+## 15. Đã làm: 10 bản đồ cảnh đẹp và tay cầm mới (27/12/2026)
+
+- **Bản đồ:** `docs/hinh/ban-do-canh-dep.jpg`. Cao Bằng, Lạng Sơn, Yên Bái, Thanh Hóa, Kon Tum, Gia Lai, Phú Yên, Đắk Nông, Bình Thuận, Đồng Nai, gom thành Giải Cảnh Đẹp (`canh`, 10 chặng). `langson` và `yenbai` mượn hàm của `caobang`, `dongnai` của `daknong`.
+- **Số đo 4 người, M1 Pro (ms):** Cao Bằng 6,6, Lạng Sơn 6,8, Yên Bái 7,2, Thanh Hóa 5,3, Kon Tum 5,9, Gia Lai 5,8, Phú Yên 5,5, Đắk Nông 5,7, Bình Thuận 5,8, Đồng Nai 7,9 (nặng nhất, sát mức 8). Dựng cảnh 427–559 ms.
+- **Phỏng theo, chưa đối chiếu được ảnh thật:** tượng đài Chi Lăng, thành nhà Mạc, cổng chợ Kỳ Lừa, dáng đồi Móng Ngựa.
+- **Tay cầm:** `docs/hinh/tay-cam-moi.jpg`. Cần lái đứng yên; nút DRIFT thành NITRO khi ống đầy; nút ĐỒ có hiệu ứng sẵn sàng; thẻ giữa có nhân vật, xe, hạng, vòng. Bỏ nút phanh và hai nút trên. Nút vẽ ở `pad/keys.ts` và `pad/keys.css`, dùng chung cho điện thoại (`pad.ts`) và nút chạm khi chơi một mình (`Touch.tsx`); bản iOS vẽ lại trong `Pad.swift`.
+- **Luật nút lớn:** việc của nút chốt lúc đặt ngón xuống. Đang giữ drift mà ống đầy thì vẫn là drift; nhấc ra bấm lại mới xả. Ống đầy thì phải xả rồi mới drift tiếp được.
+- **Không còn nút lùi:** người chơi kẹt hơn 2,5 giây thì được đặt lại giữa đường như máy (`sim/race.ts`).

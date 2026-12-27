@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 const r = (p) => resolve(import.meta.dirname, 'game', p), SITE = 'https://duaxega.lol';
-const NAME = 'Đua Xe Gà - đua xe thú Việt Nam cho cả nhà', DESC = 'Game miễn phí trên web: mở trên máy tính hoặc TV, điện thoại làm tay cầm, tối đa 4 người. 12 con giáp, 13 đường đua từ Sài Gòn, Hội An, Đà Lạt tới Hà Nội.';
+const NAME = 'Đua Xe Gà - đua xe thú Việt Nam cho cả nhà', DESC = 'Game miễn phí trên web: mở trên máy tính hoặc TV, điện thoại làm tay cầm, tối đa 4 người. 12 con giáp, 23 đường đua từ Sài Gòn, Hội An, Đà Lạt tới Hà Nội.';
 /** Thẻ để Facebook, Zalo, TikTok hiện ảnh và mô tả khi chia sẻ. Ảnh chụp lại bằng tools/og.mjs */
 const META = `<meta name="description" content="${DESC}"><meta property="og:type" content="website"><meta property="og:site_name" content="Đua Xe Gà"><meta property="og:locale" content="vi_VN"><meta property="og:url" content="${SITE}/"><meta property="og:title" content="${NAME}"><meta property="og:description" content="${DESC}"><meta property="og:image" content="${SITE}/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">`;
 /** Đường dẫn riêng cho từng kênh, để Google Analytics biết khách đến từ đâu: duaxega.lol/tiktok … */

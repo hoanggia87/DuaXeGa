@@ -187,8 +187,8 @@ export class Race {
       }
       if (!k.air) for (const p of this.pads) if (this.gap(k.loc.s, p.s) ** 2 < 6 && Math.abs(k.loc.d - p.d) < 2.6 && k.boost < 0.7) this.addBoost(k, 0.95);
       if (!k.air) for (const s of this.jumps) { const g = this.gap(s, k.loc.s); if (g >= 0 && g < 1.2 && k.v > 16) { k.vy = 10; k.air = true; } }
-      // Kẹt lâu (chỉ bot): đặt lại giữa đường
-      if (k.bot && !stunned && !k.finished) { k.stuck = k.v < 5 ? k.stuck + dt : 0; if (k.stuck > 2.5) { const p = t.samples[l.i]; k.x = p.x; k.z = p.z; k.h = p.h; k.stuck = 0; } }
+      // Kẹt lâu: đặt lại giữa đường. Tay cầm không còn nút lùi nên người chơi cũng được cứu, trừ khi đang chủ động phanh
+      if ((k.bot || (inp.gas && !inp.brake)) && !stunned && !k.finished) { k.stuck = k.v < 5 ? k.stuck + dt : 0; if (k.stuck > 2.5) { const p = t.samples[l.i]; k.x = p.x; k.z = p.z; k.h = p.h; k.stuck = 0; } }
     } else {
       const solid = (nx: number, nz: number) => { const into = -(Math.sin(k.h) * nx + Math.cos(k.h) * nz) * Math.sign(k.v); if (into > 0.05 && k.wallCd <= 0) { const sp = Math.abs(k.v); k.wallCd = 0.25; k.kx += nx * sp * 0.4 * into; k.kz += nz * sp * 0.4 * into; k.v *= 1 - 0.6 * into; if (sp * into > 5) this.emit('wall', k, into); } };
       const r = Math.hypot(k.x, k.z);
