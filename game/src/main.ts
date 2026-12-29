@@ -142,7 +142,7 @@ function readKb() {
 // ---------- Cài đặt ----------
 /* detail: tầm nhìn và độ chi tiết của vật ở xa. Điện thoại, máy tính bảng ở mức tự động khởi đầu nhẹ hơn cho đỡ nóng máy */
 const QUALITY = { auto: TOUCH ? { ratio: 1.75, pixels: 1.9e6, samples: 2, shadow: 2048, detail: 0.85 } : { ratio: 1.75, pixels: 3.6e6, samples: 4, shadow: 4096, detail: 1 }, high: { ratio: 2, pixels: 6.5e6, samples: 4, shadow: 4096, detail: 1.25 }, mid: { ratio: 1.25, pixels: 2.1e6, samples: 2, shadow: 2048, detail: 0.85 }, low: { ratio: 1, pixels: 1e6, samples: 0, shadow: 1024, detail: 0.6 } };
-function applyView() { if (!view) return; view.tilt = settings.tilt && !settings.calm; view.calm = settings.calm; }
+function applyView() { if (!view) return; view.tilt = settings.tilt && !settings.calm; view.calm = settings.calm; if (view.world.phao) view.world.phao.visible = !settings.calm; }
 function applyShadow() { view.world.detail = QUALITY[settings.quality].detail * (weak ? 0.7 : 1); const s = view.world.sun.shadow, n = QUALITY[settings.quality].shadow; if (s.mapSize.x === n) return; s.mapSize.set(n, n); s.map?.dispose(); s.map = null; renderer.shadowMap.needsUpdate = true; }
 function applyQuality() { scale = 1; weak = false; slow = 0; avg = 1 / 60; post.samples = QUALITY[settings.quality].samples; post.bloom.enabled = settings.quality !== 'low'; if (view) applyShadow(); size(); }
 const applySound = () => snd.levels(settings.music / 100, settings.sfx / 100, settings.muted);

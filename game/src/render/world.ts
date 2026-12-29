@@ -10,6 +10,7 @@ import { ART, artOf, type MapArt } from './maps/index.ts';
 import { PLACES } from './places.ts';
 import { shared } from './materials.ts';
 import { grove } from './nature.ts';
+import { TET, trangTri } from './tet.ts';
 
 export interface Look { top: string; mid: string; fog: string; sun: string; sunI: number; sky: string; gnd: string; hemi: number; dir: [number, number, number]; near: number; far: number; ground: string; ground2: string; shoulder: string; road: string; curb: [string, string]; exposure: number }
 const LOOKS: Record<string, Look> = {
@@ -86,6 +87,7 @@ const PATCH = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const contactMat = (() => { const t = canvas(128, 128, (g) => { const d = g.createImageData(128, 128), e = (u: number) => { const k = clamp((1 - Math.abs(u)) / 0.42, 0, 1); return k * k * (3 - 2 * k); }; for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const i = (y * 128 + x) * 4; d.data[i] = 28; d.data[i + 1] = 24; d.data[i + 2] = 52; d.data[i + 3] = 150 * e(x / 63.5 - 1) * e(y / 63.5 - 1); } g.putImageData(d, 0, 0); }); return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); })();
 export class World {
   group = new THREE.Group(); scene = new THREE.Scene(); look: Look; anim: ((t: number) => void)[] = []; sun: THREE.DirectionalLight; mini: { path: [number, number][]; box: [number, number, number, number] };
+  /** Pháo hoa Tết */ phao: THREE.Mesh | null = null;
   geos: THREE.BufferGeometry[] = []; tex: THREE.Texture[] = [];
   env: THREE.WebGLRenderTarget; sprites: Sprites[] = []; hemi!: THREE.HemisphereLight; far: THREE.MeshBasicMaterial[] = []; skyU: { value: number } = { value: 0 }; envI = 0.5;
   /** Theo từng mét đường: mức sương mù và mức tối trong hầm, 0–1 */
@@ -107,6 +109,7 @@ export class World {
     this.ridges(l, cx, cz, theme);
     if (t) { this.road(t, l); this.ground(t, l, cx, cz, theme as Theme); this.gate(t); this.marks(race); (art?.build ?? PLACES[theme as Theme]!)(this, t, new Rng(77), bx); } else this.arena(l);
     { const o = motes(MOTES[theme]); this.geos.push(o.geometry); s.add(o); }
+    if (TET) trangTri(this, t, art ? !!art.night : theme === 'hoian');
     this.chunk();
     this.group.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = o.userData.move === true; });
   }
