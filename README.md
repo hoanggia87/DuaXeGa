@@ -12,7 +12,7 @@ Giới thiệu game: **https://duaxega.lol/gioi-thieu/**. Gặp lỗi hoặc mu�
 2. Trên iPhone cùng Wi-Fi, quét mã QR:
    - bằng **Camera** thì tay cầm mở ngay trong Safari, không cần cài gì;
    - bằng **app Đua Xe Gà** thì có thêm rung và nghiêng máy để lái.
-3. Mỗi người chọn **tay đua** (12 con giáp), rồi chọn **xe** (16 chiếc, có cả mô tô) trong ô màn hình của mình. Mọi người sẵn sàng thì P1 chọn đường đua và bấm **Xuất phát**.
+3. Mỗi người chọn **tay đua** (12 con giáp), rồi chọn **xe** (16 chiếc, có cả mô tô) trong ô màn hình của mình. Mọi người sẵn sàng thì P1 chọn đường đua và bấm **Bắt đầu**.
 
 Tay cầm điện thoại: cần lái đứng yên bên trái, thẻ nhân vật, xe và hạng ở giữa, hai nút theo cung ngón cái bên phải. **ĐỒ** sáng lên khi có món để dùng; **DRIFT** có vòng Nitro quanh nút, đầy thì bốc lửa thành **NITRO**, bấm là phóng. Không có nút ga hay phanh, xe tự chạy.
 

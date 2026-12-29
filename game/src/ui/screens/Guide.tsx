@@ -20,7 +20,7 @@ export function Guide() {
     <div className="body" role="tabpanel" key={tab}>
       {tab === 'start' && <><Step mark="1" name="Quét mã QR trên màn hình lớn">Mở Camera của điện thoại, chĩa vào mã rồi bấm vào đường dẫn. Không cần cài gì thêm. {!online && 'Điện thoại phải dùng chung Wi-Fi với máy này. '}Tối đa 4 người, thiếu người thì máy đua cùng.</Step>
         <Step mark="2" name="Chọn thú và xe trên điện thoại">Mỗi người một con thú, không trùng nhau. Xe nào cũng về nhất được: xe thì vọt nhanh, xe thì ôm cua giỏi.</Step>
-        <Step mark="3" name="Người số 1 chọn đường rồi bấm Xuất phát">Xoay ngang điện thoại để cầm lái. Ai về đích trước sau 3 vòng thì thắng.</Step>
+        <Step mark="3" name="Người số 1 chọn đường rồi bấm Bắt đầu">Xoay ngang điện thoại để cầm lái. Ai về đích trước sau 3 vòng thì thắng.</Step>
         <Step mark={<Icon name="keyboard" />} name="Chơi một mình?">{PHONE ? 'Bấm Đua ngay ở màn chính, lái luôn trên điện thoại này.' : TOUCH ? 'Bấm Chơi rồi chọn Chơi trên máy này.' : 'Bấm Chơi rồi chọn Chơi bằng bàn phím.'}</Step></>}
       {tab === 'pad' && <><div className="duo"><Phone /><p className="say">Kéo ngón trái sang hai bên để lái. Xe <b>tự chạy</b>, không cần giữ ga. Drift đủ nhiều thì nút <b>DRIFT</b> bốc lửa thành nút <b>NITRO</b>, bấm vào là phóng.</p></div>
         <h3>Bàn phím</h3><div className="keys">{KEY_ACTS.map(([a, name]) => <div key={a}><span>{name}</span>{keys[a].map((k) => <kbd className="key" key={k}>{keyName(k)}</kbd>)}</div>)}<div><span>Tạm dừng</span><kbd className="key">P</kbd></div></div></>}
