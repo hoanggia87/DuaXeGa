@@ -5,6 +5,8 @@ Game đua xe thú chơi chung trên một màn hình lớn, dùng iPhone làm ta
 ## Chơi online
 Mở **https://duaxega.lol/** trên máy tính nối TV, quét mã QR bằng Camera iPhone. Điện thoại nối thẳng với màn hình bằng WebRTC, máy chủ công cộng của PeerJS chỉ giúp hai bên tìm thấy nhau. Nên dùng chung Wi-Fi. Khi không nối thẳng được (điện thoại dùng 4G, Wi-Fi chặn), tín hiệu đi qua trạm dự phòng trong `tram/` chạy trên Cloudflare Workers gói miễn phí; quá hạn mức trong ngày thì trạm nghỉ tới hôm sau. Đưa trạm lên: `npx wrangler@4 deploy -c tram/wrangler.jsonc` (cần Node 22 hoặc 24). Thử: `node tools/tram.mjs https://duaxega.lol/`.
 
+Giới thiệu game: **https://duaxega.lol/gioi-thieu/**. Gặp lỗi hoặc muốn góp ý: **https://duaxega.lol/ho-tro/**.
+
 ## Chơi trong mạng nhà (không cần internet)
 1. `./run.sh`: trình duyệt tự mở, nhấn **F** để toàn màn hình. Nối máy với TV nếu muốn.
 2. Trên iPhone cùng Wi-Fi, quét mã QR:
@@ -35,6 +37,7 @@ Về nhất được 3 sao, nhì 2, ba 1; sao, kỷ lục và giải đấu đan
 | `game/src/render` | Three.js: thú, thế giới, hiệu ứng |
 | `game/src/ui` | Giao diện React: màn hình, HUD, hệ thiết kế (`css/`) |
 | `game/src/pad` | Tay cầm web |
+| `game/gioi-thieu`, `game/ho-tro`, `game/src/trang` | Trang giới thiệu và trang báo lỗi. Danh sách tay đua, đường đua, món đồ tự lấy từ `sim` lúc build. Muốn có nút báo lỗi qua email thì thêm `VITE_MAIL=<địa chỉ>` vào `game/.env.pages` |
 | `server` | Phục vụ web và chuyển tiếp WebSocket |
 | `ios` | App SwiftUI |
 

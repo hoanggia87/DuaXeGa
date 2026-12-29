@@ -18,7 +18,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://x'); let p = decodeURIComponent(u.pathname);
     if (p === '/qr.svg') { const c = (u.searchParams.get('r') ?? '').replace(/[^A-Z0-9]/g, '').slice(0, 4); res.writeHead(200, { 'content-type': TYPES['.svg'], 'cache-control': 'no-store' }); return res.end(await QRCode.toString(joinUrl(c), { type: 'svg', margin: 1, color: { dark: '#2a1a3a', light: '#ffffff' } })); }
-    if (p === '/') p = '/index.html'; if (p === '/c') p = '/pad.html';
+    if (p.endsWith('/')) p += 'index.html'; if (p === '/c') p = '/pad.html';
     const f = normalize(join(DIST, p)); if (!f.startsWith(DIST + sep)) { res.writeHead(403); return res.end(); }
     const b = await readFile(f); res.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream', 'cache-control': p.startsWith('/assets/') ? 'max-age=31536000' : 'no-cache' }); res.end(b);
   } catch { res.writeHead(404); res.end('Không tìm thấy'); }

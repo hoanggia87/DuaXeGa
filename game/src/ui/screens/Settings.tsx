@@ -35,6 +35,7 @@ export function Settings() {
       {tab === 'ease' && <><Row wide name="Cỡ chữ"><Choice label="Cỡ chữ" items={[['m', 'Vừa'], ['l', 'Lớn'], ['xl', 'Rất lớn']]} value={s.text} onChange={(text) => act.set({ text })} /></Row>
         <Row name="Ít chuyển động" hint="Bỏ rung màn hình, vệt gió, pháo giấy và hiệu ứng chuyển cảnh"><Switch label="Ít chuyển động" on={s.calm} onChange={(calm) => act.set({ calm })} /></Row>
         <Row name="Tương phản cao" hint="Nền đặc và chữ rõ hơn trong lúc đua"><Switch label="Tương phản cao" on={s.contrast} onChange={(contrast) => act.set({ contrast })} /></Row>
-        {HAS_GA && <Row name="Thống kê lượt chơi" hint={<>Giúp biết đường nào được chơi nhiều, không gửi tên. <a href="/privacy.html" style={{ color: "inherit" }} target="_blank" rel="noreferrer">Quyền riêng tư</a></>}><Switch label="Thống kê lượt chơi" on={ga} onChange={(v) => { setGa(v); showGa(v); }} /></Row>}</>}
+        {HAS_GA && <Row name="Thống kê lượt chơi" hint={<>Giúp biết đường nào được chơi nhiều, không gửi tên. <a href="/privacy.html" style={{ color: "inherit" }} target="_blank" rel="noreferrer">Quyền riêng tư</a></>}><Switch label="Thống kê lượt chơi" on={ga} onChange={(v) => { setGa(v); showGa(v); }} /></Row>}
+        <Row name="Gặp lỗi hoặc muốn góp ý?" hint="Mở trang hỗ trợ ở thẻ mới"><Button size="s" onClick={() => window.open('/ho-tro/', '_blank', 'noopener')}>Báo lỗi</Button></Row></>}
     </div></div></Layer>;
 }
