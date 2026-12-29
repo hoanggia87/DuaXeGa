@@ -1,0 +1,6 @@
+// node tools/thiet-ke/chay.mjs <ảnh ra> '<biểu thức js trong trang, trả về {anh}>'
+import { createServer } from 'vite'; import { writeFileSync } from 'node:fs'; import puppeteer from 'puppeteer-core';
+const [out, js] = process.argv.slice(2), sv = await createServer({ configFile: new URL('vite.config.js', import.meta.url).pathname, logLevel: 'error' }); await sv.listen();
+const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'], protocolTimeout: 170000 }); process.on('exit', () => b.process()?.kill('SIGKILL'));
+const p = await b.newPage(); p.on('pageerror', (e) => console.log('LỖI', e.message)); let nL = 0; p.on('console', (m) => ['error', 'warn'].includes(m.type()) && !m.text().includes('404') && nL++ < 4 && console.log(m.text().slice(0, 700)));
+await p.goto('http://localhost:4978/'); await p.waitForFunction(() => window.sanSang, { timeout: 30000 }); const { anh, anh2, ...r } = await p.evaluate(js); console.log(JSON.stringify(r)); writeFileSync(out, Buffer.from(anh.split(',')[1], 'base64')); if (anh2) writeFileSync(out.replace('.jpg', '-doc.jpg'), Buffer.from(anh2.split(',')[1], 'base64')); process.exit(0);

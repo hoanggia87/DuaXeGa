@@ -13,6 +13,7 @@ import { View, FLY_T } from './render/view.ts';
 import { GRADES } from './render/world.ts';
 import { NEUTRAL, Post, type Shot } from './render/soft.ts';
 import { makeKart } from './render/animals.ts';
+import { loadModels } from './render/model.ts';
 import { Actor } from './render/actor.ts';
 import { MODELS } from './render/items.ts';
 import { matte } from './render/mesher.ts';
@@ -324,13 +325,13 @@ function portraits() {
   renderer.setSize(192, 192, false); for (const [id, f] of Object.entries(MODELS)) { const s = new THREE.Scene(), o = new THREE.Mesh(f(), matte), b = (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere!), g = new THREE.Group(); o.position.copy(b.center).negate(); if (id === 'bun') o.scale.y = 1.4; g.add(o); g.rotation.set(id === 'lua' ? 0.1 : id === 'non' ? 0.42 : id === 'bun' ? 0.75 : 0.42, id === 'vit' ? 0.3 : id === 'qua' ? 0.6 : 0.2, id === 'non' ? -0.2 : id === 'mia' ? -0.1 : 0); s.environment = view.world.env.texture; s.environmentIntensity = 0.7; s.add(g, new THREE.HemisphereLight('#ffffff', '#d8b8a0', 2)); const l = new THREE.DirectionalLight('#fff4dd', 2.8); l.position.set(-3, 5, 6); s.add(l); const cam = new THREE.PerspectiveCamera(20, 1, 0.1, 60); cam.position.z = b.radius * (id === 'bun' ? 5.6 : id === 'dua' ? 6.6 : id === 'vit' ? 5 : 6); renderer.render(s, cam); out['items/' + id] = canvas.toDataURL('image/png'); } size(); return out;
 }
 /** Bài đo: dựng cuộc đua cố định, vẽ nhiều khung ở 5 thời điểm rồi ép GPU xong việc để lấy thời gian thật */
-async function bench(id: string, n: number) {
+async function bench(id: string, n: number, only?: CharId) {
   benching = true; phase = 'race'; loading = true; live = []; demo = false; at = 'play'; sync(); ui.set({ racers: [], intro: null, loading: null }); const t0 = performance.now();
-  build(new Race({ mode: 'race', track: trackById(id), laps: 9, diff: 'normal', seed: 7, entrants: CHARACTERS.slice(0, 8).map((c, i) => ({ char: c.id, kart: KARTS[i * 2].id, human: false, slot: -1, name: c.name })) })); const made = performance.now() - t0;
+  build(new Race({ mode: 'race', track: trackById(id), laps: 9, diff: 'normal', seed: 7, entrants: CHARACTERS.slice(0, 8).map((c, i) => ({ char: only ?? c.id, kart: KARTS[i * 2].id, human: false, slot: -1, name: c.name })) })); const made = performance.now() - t0;
   const gl = renderer.getContext(), px = new Uint8Array(4), R = rects(n), W = innerWidth, H = innerHeight, T: number[] = []; let tris = 0, calls = 0; const draw = (dt: number) => { view.update(dt, 1); post.render(R.slice(0, n).map((r, i) => ({ scene: view.world.scene, cam: view.camera(i, (r[2] * W) / (r[3] * H), dt, 1), r, pre: () => view.mood(i, r[3] * H * renderer.getPixelRatio()) }))); }, flush = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
   post.grade(GRADES[view.world.th]); for (let k = 0; k < 5; k++) { for (let i = 0; i < 60 * (k ? 5 : 8); i++) { race.step(STEP); race.evs = []; if (i % 6 === 0) { view.update(0.1, 1); for (let q = 0; q < n; q++) view.camera(q, 1, 0.1, 1); } } for (let i = 0; i < 6; i++) draw(STEP); flush(); renderer.info.autoReset = false; renderer.info.reset(); draw(STEP); tris += renderer.info.render.triangles / 5; calls += renderer.info.render.calls / 5; flush(); const t = performance.now(); for (let i = 0; i < 24; i++) draw(STEP); flush(); T.push((performance.now() - t) / 24); await new Promise((r) => setTimeout(r, 60)); }
   const q = [...T].sort((a, b) => a - b); return { ms: q.reduce((a, b) => a + b) / 5, lo: q[0], hi: q[4], tris, calls: Math.round(calls), build: made };
 }
 Object.assign(window, { __g: { snd, makeKart, Actor, bench, portraits, players, command, post, THREE, get view() { return view; }, stats, renderer, get race() { return race; }, get phase() { return phase; }, get code() { return room.code; }, get scale() { return scale; } } });
 // Biển hiệu trong cảnh vẽ bằng canvas nên phải có phông trước khi dựng đường
-void Promise.race([Promise.all(['Đường ế', 'DUA', 'Ăơ'].map((s) => document.fonts.load('800 40px "Baloo 2"', s))), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}).then(() => { ui.set({ dialog: null, fullscreen: false, canFullscreen, online: ONLINE, loading: null, intro: null, racers: [], big: '', curtain: 0, result: null }); startDemo(); sync(); mount(document.querySelector('#ui')!); connect(); requestAnimationFrame(loop); });
+void Promise.race([Promise.all([loadModels(), ...['Đường ế', 'DUA', 'Ăơ'].map((s) => document.fonts.load('800 40px "Baloo 2"', s))]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}).then(() => { ui.set({ dialog: null, fullscreen: false, canFullscreen, online: ONLINE, loading: null, intro: null, racers: [], big: '', curtain: 0, result: null }); startDemo(); sync(); mount(document.querySelector('#ui')!); connect(); requestAnimationFrame(loop); });
