@@ -1,0 +1,20 @@
+// Quay phim và chụp ảnh cho trang giới thiệu (game/public/gioithieu). Cần ffmpeg và cwebp.
+// node tools/trang.mjs thu <thư mục> [cảnh…]   chỉ chụp vài khung để xem
+// node tools/trang.mjs quay [cảnh…]            bản thật. Cảnh: phim phim-doc bon don lua cup cup-ngang cup-doc thu duong
+import { createServer } from 'vite'; import puppeteer from 'puppeteer-core'; import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync, writeSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join, resolve } from 'node:path'; import { spawnSync } from 'node:child_process';
+import { webp } from './chrome.mjs';
+const root = resolve(import.meta.dirname, '..'), to = join(root, 'game/public/gioithieu'), [mode, ...rest] = process.argv.slice(2), draft = mode === 'thu' ? rest.shift() : null, tmp = mkdtempSync(join(tmpdir(), 'gaxe-trang-'));
+const CANH = { phim: ['phim', '', 1600, 900, 33], 'phim-doc': ['phim', '', 720, 1280, 34], bon: ['bon', '', 1280, 720, 33], don: ['don', '', 960, 960, 33], lua: ['lua', '', 960, 960, 33], cup: ['cup', '', 960, 960, 28], 'cup-ngang': ['cup', '', 1600, 900, 28], 'cup-doc': ['cup', 'doc', 720, 1280, 29] };
+const sv = await createServer({ configFile: false, root: join(root, 'tools/trang'), publicDir: join(root, 'game/public'), cacheDir: join(root, 'node_modules/.vite-trang'), logLevel: 'warn', server: { port: 4978 + Math.floor(process.pid % 40), hmr: false, watch: null, fs: { allow: [root] } } }); await sv.listen();
+const br = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, userDataDir: join(tmp, 'chrome'), protocolTimeout: 600000, args: ['--no-first-run', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] }); process.on('exit', () => br.process()?.kill('SIGKILL'));
+const pg = (await br.pages())[0]; pg.on('pageerror', (e) => console.log('LỖI TRANG', e.message)); let fd = 0; await pg.exposeFunction('nhan', (s) => { writeSync(fd, Buffer.from(s, 'base64')); }); await pg.goto(sv.resolvedUrls.local[0], { waitUntil: 'load' }); await pg.waitForFunction('window.san', { timeout: 15000 });
+const png = (u) => Buffer.from(u.split(',')[1], 'base64'), list = await pg.evaluate(() => ({ thu: window.CON, duong: window.DUONG }));
+const jobs = (rest.length ? rest : [...Object.keys(CANH), 'thu', 'duong']).flatMap((k) => { const [a, b] = k.split(':'); return CANH[a] ? [[a, ...CANH[a]]] : (b ? b.split(',') : list[a]).map((id) => [`${a === 'thu' ? 'thu' : 'duong'}-${id}`, a, id, ...(a === 'thu' ? [1280, 720, 27] : [1600, 900, 0])]); });
+for (const [name, ten, arg, w, h, crf] of jobs) { const t0 = Date.now(); mkdirSync(to, { recursive: true });
+  if (draft) { const at = ten === 'duong' ? [0] : [0.02, 0.2, 0.36, 0.52, 0.7, 0.95], l = await pg.evaluate((...a) => window.anh(...a), ten, arg, w >> 1, h >> 1, at); l.forEach((u, i) => writeFileSync(join(draft, `${name}-${i}.png`), png(u))); }
+  else if (!crf) await webp(png((await pg.evaluate((...a) => window.anh(...a), ten, arg, w, h, [0]))[0]), join(to, `${name}.webp`), 76);
+  else { const raw = join(tmp, name + '.h264'), out = join(to, `${name}.mp4`); fd = openSync(raw, 'w'); await pg.evaluate((...a) => window.quay(...a), ten, arg, w, h); closeSync(fd);
+    const x = spawnSync('ffmpeg', ['-y', '-v', 'error', '-r', '60', '-i', raw, '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', out], { stdio: 'inherit' }); if (x.status) process.exitCode = 1;
+    const p = join(tmp, name + '.png'); spawnSync('ffmpeg', ['-y', '-v', 'error', '-ss', ten === 'thu' ? '1.6' : ten === 'cup' ? '5' : '0', '-i', out, '-frames:v', '1', p]); await webp((await import('node:fs')).readFileSync(p), join(to, `${name}.webp`), 70); }
+  console.log(name, ((Date.now() - t0) / 1000).toFixed(1) + ' giây'); }
+br.process()?.kill('SIGKILL'); await sv.close(); await new Promise((r) => setTimeout(r, 200)); rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); process.exit(process.exitCode ?? 0);

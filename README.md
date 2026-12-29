@@ -37,7 +37,7 @@ Về nhất được 3 sao, nhì 2, ba 1; sao, kỷ lục và giải đấu đan
 | `game/src/render` | Three.js: thú, thế giới, hiệu ứng |
 | `game/src/ui` | Giao diện React: màn hình, HUD, hệ thiết kế (`css/`) |
 | `game/src/pad` | Tay cầm web |
-| `game/gioi-thieu`, `game/ho-tro`, `game/src/trang` | Trang giới thiệu và trang báo lỗi. Danh sách tay đua, đường đua, món đồ tự lấy từ `sim` lúc build. Muốn có nút báo lỗi qua email thì thêm `VITE_MAIL=<địa chỉ>` vào `game/.env.pages` |
+| `game/gioi-thieu`, `game/ho-tro`, `game/src/trang` | Trang giới thiệu và trang báo lỗi. Danh sách tay đua, đường đua, món đồ tự lấy từ `sim` lúc build. Phim và ảnh trong `game/public/gioithieu` quay từ game bằng `node tools/trang.mjs quay` (cần ffmpeg, cwebp); thêm bản đồ mới thì chạy `node tools/trang.mjs quay duong:<đường>`. Muốn có nút báo lỗi qua email thì thêm `VITE_MAIL=<địa chỉ>` vào `game/.env.pages` |
 | `server` | Phục vụ web và chuyển tiếp WebSocket |
 | `ios` | App SwiftUI |
 

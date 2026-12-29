@@ -7,4 +7,4 @@ export async function open(url, w, h) {
   browser.close = async () => { browser.process()?.kill('SIGKILL'); }; return { browser, page, errs };
 }
 /** Nén ảnh cho web, cần `brew install webp` */
-export function webp(buf, to) { /* qua file tạm: cwebp có lúc treo khi đọc ảnh từ stdin */ const tmp = join(mkdtempSync(join(tmpdir(), 'gaxe-anh-')), 'a.png'); writeFileSync(tmp, buf); const r = spawnSync('cwebp', ['-quiet', '-q', '86', '-alpha_q', '95', '-m', '6', tmp, '-o', to], { timeout: 15000 }); rmSync(tmp); if (r.status) throw new Error('cwebp: ' + (r.error ?? r.stderr)); }
+export function webp(buf, to, q = 86) { /* qua file tạm: cwebp có lúc treo khi đọc ảnh từ stdin */ const tmp = join(mkdtempSync(join(tmpdir(), 'gaxe-anh-')), 'a.png'); writeFileSync(tmp, buf); const r = spawnSync('cwebp', ['-quiet', '-q', String(q), '-alpha_q', '95', '-m', '6', tmp, '-o', to], { timeout: 15000 }); rmSync(tmp); if (r.status) throw new Error('cwebp: ' + (r.error ?? r.stderr)); }
