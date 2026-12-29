@@ -1,7 +1,7 @@
 // Dựng cảnh cho trang giới thiệu bằng chính bộ dựng hình của game. Mỗi cảnh là một hàm trả về { n, ve(f) }: số khung và cách vẽ khung f.
 import * as THREE from 'three';
 import '../../game/src/font.css';
-import { View } from '../../game/src/render/view.ts'; import { GRADES } from '../../game/src/render/world.ts'; import { NEUTRAL, Post } from '../../game/src/render/soft.ts'; import { Stage } from '../../game/src/render/stage.ts'; import { loadModels } from '../../game/src/render/model.ts';
+import { View } from '../../game/src/render/view.ts'; import { GRADES } from '../../game/src/render/world.ts'; import { NEUTRAL, Post } from '../../game/src/render/soft.ts'; import { Stage } from '../../game/src/render/stage.ts';
 import { Race } from '../../game/src/sim/race.ts'; import { TRACKS } from '../../game/src/sim/track.ts'; import { CHARACTERS, charById } from '../../game/src/sim/characters.ts';
 /* 60 hình: nhiều phim 30 hình cùng trang thì Chrome khoá cả trang ở 30 khung/giây */ const FPS = 60, STEP = 1 / 60, canvas = document.querySelector('#gl'), rn = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 rn.toneMapping = THREE.NeutralToneMapping; rn.shadowMap.enabled = true; rn.shadowMap.type = THREE.PCFShadowMap; rn.shadowMap.autoUpdate = false; const post = new Post(rn); post.samples = 4; let W = 0, H = 0;
@@ -63,4 +63,4 @@ window.quay = async (ten, arg, w, h) => {
   enc.configure({ codec: 'avc1.640034', width: w, height: h, bitrate: 40e6, framerate: FPS, avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality' });
   for (let f = 0; f < c.n; f++) { if (err) throw err; c.ve(f); const v = new VideoFrame(canvas, { timestamp: (f * 1e6) / FPS, duration: 1e6 / FPS }); enc.encode(v, { keyFrame: f % 60 === 0 }); v.close(); while (enc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 2)); } await enc.flush(); await chain; return c.n;
 };
-window.CON = CHARACTERS.map((c) => c.id); window.DUONG = TRACKS.map((t) => t.id); await loadModels(); window.san = true;
+window.CON = CHARACTERS.map((c) => c.id); window.DUONG = TRACKS.map((t) => t.id); window.san = true;

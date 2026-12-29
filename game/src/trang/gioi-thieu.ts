@@ -22,9 +22,6 @@ new IntersectionObserver((l) => { const v = kho.lastElementChild as HTMLVideoEle
 const form = $<HTMLFormElement>('.year'), input = $<HTMLInputElement>('input', form), out = $('output', form); form.hidden = false; form.addEventListener('submit', (e) => e.preventDefault());
 input.addEventListener('input', () => { const y = Number(input.value), ok = Number.isInteger(y) && y >= 1900 && y <= 2100; if (ok) pick(picks[(y - 4) % 12]); out.textContent = ok ? 'Sinh trước Tết thì tính lùi một năm.' : ''; });
 
-// ---- Bảng thiết kế: đang xem thì giấu bảng số cho khỏi che hình ----
-new IntersectionObserver((l) => document.body.classList.toggle('xem-bang', l[0].isIntersecting), { rootMargin: '-88% 0px 0px' }).observe($('.bang'));
-
 // ---- Chế độ: mỗi lúc một dải nở ra và chạy phim, tự luân phiên cho tới khi có người trỏ vào. Ba phim cùng chạy thì Chrome khoá cả trang ở 30 khung/giây ----
 const modes = all('.che article'), che = $('#che-do'); let mode = 0, live = false, held = false, turn = 0;
 function open(i: number) { mode = i; modes.forEach((m, k) => { m.classList.toggle('to-ra', k === i); const v = $<HTMLVideoElement>('video', m); if (live && k === i && !calm) v.play().catch(() => {}); else v.pause(); }); clearTimeout(turn); if (live && !held && !tall && !calm) turn = window.setTimeout(() => open((i + 1) % modes.length), 3600); }

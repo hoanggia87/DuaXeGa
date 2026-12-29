@@ -3,7 +3,6 @@ import { BALL, Mesher, matte, paint } from './mesher.ts';
 import { furry, furMat } from './soft.ts';
 import { leafHat } from './items.ts';
 import { BODY, BUILD, COVER, EARS, HIP, KNOT, SHOULDER, armGeo, cone, earGeo, legGeo, outfit, ribbonGeo, type EarKind } from './gear.ts';
-import { dress, modelReady, type Limbs } from './model.ts';
 import type { CharId } from '../sim/characters.ts';
 import type { KartId } from '../sim/karts.ts';
 
@@ -195,41 +194,31 @@ function plateGeo(id: CharId, kart: KartId, body: THREE.BufferGeometry) {
 const faces = new Map<CharId, Face>(), cache = new Map<string, THREE.BufferGeometry>(), furs = new Map<string, THREE.BufferGeometry[]>();
 const fur = (k: string, src: THREE.BufferGeometry) => { let l = furs.get(k); if (!l) furs.set(k, (l = furry(src))); const o = new THREE.Mesh(l[0], furMat); o.userData.fur = l; return o; };
 const geo = (k: string, f: () => THREE.BufferGeometry) => { let g = cache.get(k); if (!g) cache.set(k, (g = f())); return g; };
-/** Phần con thú, tách khỏi xe */
-export interface Driver {
-  build: readonly number[]; body: THREE.Mesh; head: THREE.Mesh; eyes: THREE.Mesh; arms: [THREE.Object3D, THREE.Object3D]; legs: THREE.Object3D[]; ears: THREE.Mesh[]; ear: EarKind; tail: THREE.Mesh | null; ribbon: THREE.Mesh; face(m: Mood): void;
-  /** Cổ so với hông: cao, sâu */ neck?: [number, number]; /** Đứng dưới đất thì nâng người bao nhiêu */ rise?: number; /** Tay chân có khuỷu, có gối */ limbs?(m: Limbs): void;
-}
-export interface KartView extends Driver {
-  char: CharId; bike: boolean; lift: number; root: THREE.Group; tilt: THREE.Group; chassis: THREE.Mesh; wheels: THREE.Mesh[]; hat: THREE.Mesh; shadow: THREE.Mesh; rim: THREE.Mesh; furs: THREE.Mesh[];
-  mood: Mood; /** Bước xuống xe: giấu xe, hiện chân */ stand(): void;
+export interface KartView {
+  char: CharId; bike: boolean; lift: number; build: readonly number[]; root: THREE.Group; tilt: THREE.Group; chassis: THREE.Mesh; wheels: THREE.Mesh[]; hat: THREE.Mesh; shadow: THREE.Mesh;
+  body: THREE.Mesh; head: THREE.Mesh; eyes: THREE.Mesh; arms: [THREE.Mesh, THREE.Mesh]; legs: THREE.Mesh[]; ears: THREE.Mesh[]; ear: EarKind; tail: THREE.Mesh | null; ribbon: THREE.Mesh; rim: THREE.Mesh; furs: THREE.Mesh[];
+  mood: Mood; face(m: Mood): void; /** Bước xuống xe: giấu xe, hiện chân */ stand(): void;
 }
 const shadowTex = (() => { if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 4, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(0.6, 'rgba(0,0,0,.3)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-/** Con thú dựng bằng khối, đặt vào chỗ ngồi */
-function animal(id: CharId, tilt: THREE.Group, bike: boolean): Driver {
-  const build = BUILD[id], fz = FUR[id];
+export function makeKart(id: CharId, kart: KartId = 'guoc'): KartView {
+  const root = new THREE.Group(), tilt = new THREE.Group(); root.add(tilt);
+  const chassis = new THREE.Mesh(geo('k' + kart, () => kartGeo(kart)), paint), rig = RIG[kart] ?? CAR, bike = !!rig.bike, lift = rig.lift ?? 0, build = BUILD[id], fz = FUR[id]; chassis.position.y = lift; tilt.add(chassis);
   const part = (k: string, f: () => THREE.BufferGeometry, hairy = false) => { const o = new THREE.Mesh(geo(k + id, f), matte); if (hairy && fz) { const h = fur(k + id, o.geometry); h.userData.small = k[0] === 'a' || k[0] === 'r'; o.add(h); } return o; };
   const body = part('b', () => bodyGeo(id), true), head = part('h', () => { const m = new Mesher(); m.kind = 'plain'; m.ao = true; m.fur = fz; HEAD[id](m); const e = eyeOf.get(m)!; e.beak = id === 'ga'; faces.set(id, e); return m.build(); }, true), F = faces.get(id)!, look = (k: Mood) => geo(`e${k}${id}`, () => faceGeo(F, k)), eyes = new THREE.Mesh(look('ok'), paint);
   body.scale.set(build[0], build[1], build[2]); head.scale.set(build[3], build[4], build[5]).multiplyScalar(1.2); eyes.position.y = F.y; head.add(eyes); tilt.add(body, head);
   const E = EARS[id], ears = (E.kind === 'top' ? [1] : [1, -1]).map((s) => { const o = part('r' + s, () => earGeo(id, s, fz), true); o.position.set(E.at[0] * s, E.at[1], E.at[2]); head.add(o); return o; });
   const arms = [1, -1].map((s) => { const o = part('a' + s, () => armGeo(id, s, fz * 0.75), true); o.position.set(SHOULDER[0] * s, SHOULDER[1], SHOULDER[2]); body.add(o); return o; }) as unknown as [THREE.Mesh, THREE.Mesh];
   const legs = (id === 'ran' ? [0] : [1, -1]).map((s) => { const o = part('t' + s, () => legGeo(id, s)); o.position.set(HIP[0] * s * build[0], HIP[1], HIP[2]); o.visible = bike; tilt.add(o); return o; });
+  const rim = new THREE.Mesh(geo('rim', rimGeo), matte); rim.position.set(0, 1.05 + lift, 0.36); rim.rotation.x = -0.6; rim.visible = !bike; tilt.add(rim);
   const ribbon = part('s', () => ribbonGeo(id)); ribbon.position.set(...KNOT); ribbon.rotation.order = 'YXZ'; body.add(ribbon);
   let tail: THREE.Mesh | null = null; const tg = cache.get('l' + id) ?? tailGeo(id); if (tg) { cache.set('l' + id, tg); tail = new THREE.Mesh(tg, matte); tail.position.set(...TAIL); /* Ngồi ô tô thì đuôi ngắn bị lưng ghế che, giấu đi cho khỏi đâm xuyên */ tail.visible = bike || ['chuot', 'ho', 'meo', 'khi', 'trau', 'ga'].includes(id); body.add(tail); }
-  return { build, body, head, eyes, arms, legs, ears, ear: E.kind, tail, ribbon, face(k) { eyes.geometry = look(k); } };
-}
-export function makeKart(id: CharId, kart: KartId = 'guoc'): KartView {
-  const root = new THREE.Group(), tilt = new THREE.Group(); root.add(tilt);
-  const chassis = new THREE.Mesh(geo('k' + kart, () => kartGeo(kart)), paint), rig = RIG[kart] ?? CAR, bike = !!rig.bike, lift = rig.lift ?? 0; chassis.position.y = lift; tilt.add(chassis);
-  const rim = new THREE.Mesh(geo('rim', rimGeo), matte); rim.position.set(0, 1.05 + lift, 0.36); rim.rotation.x = -0.6; rim.visible = !bike; tilt.add(rim);
-  const who: Driver = id === 'ga' && modelReady() ? dress(tilt, bike) : animal(id, tilt, bike), { eyes, legs, tail } = who;
   const plate = new THREE.Mesh(geo(`n${id}${kart}`, () => plateGeo(id, kart, chassis.geometry)), plates()); plate.userData.noCast = true; chassis.add(plate);
   const wheels = [0, 1, 2, 3].map((i) => { const [wx, zf, zr, rf, rr, wd] = rig.w, x = i % 2 ? -wx : wx, z = i < 2 ? zf : zr, R = i < 2 ? rf : rr; const w = new THREE.Mesh(wheel, matte); w.position.set(x, 0.4 * R, z); w.scale.set(wd, R, R); w.rotation.order = 'YXZ'; tilt.add(w); return w; });
   const hat = new THREE.Mesh(hatGeo, matte); hat.position.y = 3.1; hat.visible = false; root.add(hat);
   const shadow = new THREE.Mesh(plane, shadowMat); shadow.scale.set(bike ? 1.7 : 2.9 + lift, 1, 4); shadow.renderOrder = 1;
   const furs: THREE.Mesh[] = []; root.traverse((o) => { if (o.userData.fur) furs.push(o as THREE.Mesh); }); root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.receiveShadow = true; }); eyes.userData.noCast = true;
-  const v: KartView = { ...who, char: id, bike, lift, root, tilt, chassis, wheels, hat, shadow, rim, furs, mood: 'ok', face(k) { if (v.mood !== k) { v.mood = k; who.face(k); } }, stand() { chassis.visible = rim.visible = false; v.lift = who.rise ?? 0; if (tail) tail.visible = true; for (const o of wheels) o.visible = false; for (const o of legs) o.visible = true; } };
+  const v: KartView = { char: id, bike, lift, build, root, tilt, chassis, wheels, hat, shadow, body, head, eyes, arms, legs, ears, ear: E.kind, tail, ribbon, rim, furs, mood: 'ok', face(k) { if (v.mood !== k) { v.mood = k; eyes.geometry = look(k); } }, stand() { chassis.visible = rim.visible = false; v.lift = 0; if (tail) tail.visible = true; for (const o of wheels) o.visible = false; for (const o of legs) o.visible = true; } };
   return v;
 }

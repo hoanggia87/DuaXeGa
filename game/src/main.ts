@@ -13,7 +13,6 @@ import { View, FLY_T } from './render/view.ts';
 import { GRADES } from './render/world.ts';
 import { NEUTRAL, Post, type Shot } from './render/soft.ts';
 import { makeKart } from './render/animals.ts';
-import { loadModels } from './render/model.ts';
 import { Actor } from './render/actor.ts';
 import { MODELS } from './render/items.ts';
 import { matte } from './render/mesher.ts';
@@ -334,4 +333,4 @@ async function bench(id: string, n: number, only?: CharId) {
 }
 Object.assign(window, { __g: { snd, makeKart, Actor, bench, portraits, players, command, post, THREE, get view() { return view; }, stats, renderer, get race() { return race; }, get phase() { return phase; }, get code() { return room.code; }, get scale() { return scale; } } });
 // Biển hiệu trong cảnh vẽ bằng canvas nên phải có phông trước khi dựng đường
-void Promise.race([Promise.all([loadModels(), ...['Đường ế', 'DUA', 'Ăơ'].map((s) => document.fonts.load('800 40px "Baloo 2"', s))]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}).then(() => { ui.set({ dialog: null, fullscreen: false, canFullscreen, online: ONLINE, loading: null, intro: null, racers: [], big: '', curtain: 0, result: null }); startDemo(); sync(); mount(document.querySelector('#ui')!); connect(); requestAnimationFrame(loop); });
+void Promise.race([Promise.all(['Đường ế', 'DUA', 'Ăơ'].map((s) => document.fonts.load('800 40px "Baloo 2"', s))), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}).then(() => { ui.set({ dialog: null, fullscreen: false, canFullscreen, online: ONLINE, loading: null, intro: null, racers: [], big: '', curtain: 0, result: null }); startDemo(); sync(); mount(document.querySelector('#ui')!); connect(); requestAnimationFrame(loop); });

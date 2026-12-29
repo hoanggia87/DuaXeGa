@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { KartView, Mood } from './animals.ts';
-import type { Limbs } from './model.ts';
 import { REACH, SHOULDER } from './gear.ts';
 import { clamp } from '../sim/math.ts';
 
@@ -74,7 +73,7 @@ export class Actor {
     if (d.drift) this.skid = d.drift;
     this.face(d.stun ? 'hurt' : d.win ? 'happy' : d.lose ? 'sad' : d.air ? 'wow' : d.boost ? 'happy' : d.drift ? 'focus' : this.one && this.one.f === ACTS.pump[1] ? 'happy' : 'ok'); this.wag = d.win || d.boost ? 0.55 : 0.14; this.wagV = d.win || d.boost ? 17 : 3.1; this.acc = d.acc; this.step(dt);
   }
-  acc = 0; /** Chỗ hai tay nắm tay lái lúc này */ hold = new Float32Array(6); m: Limbs = { hand: [new THREE.Vector3(), new THREE.Vector3()], grip: [0, 0], open: [false, false], standing: false, kick: [0, 0], up: 0, wild: 0, T: 0 }; /** Chiều đang trượt, giữ lại để lúc nhả drift người ngả về dần */ skid = 1;
+  acc = 0; /** Chiều đang trượt, giữ lại để lúc nhả drift người ngả về dần */ skid = 1;
   /** Tư thế gốc khi ngồi lái: hai tay nắm vô lăng hoặc ghi đông */
   private seat(o: Pose) {
     const s = this.steer, v = this.v, T = this.T; o.fill(0); o[BX] = this.pace * 0.05 - this.acc * 0.0045; o[BZ] = -s * 0.1; o[HX] = -this.acc * 0.0085 + Math.sin(T * 7) * 0.012 * this.pace; o[HY] = -s * 0.36; o[HZ] = -s * 0.2 + Math.sin(T * 6.3) * 0.02;
@@ -82,24 +81,19 @@ export class Actor {
     else { const a = s * 0.85; for (const [i, k] of [[LX, 1], [RX, -1]]) { const y = k * 0.235 * Math.sin(a); o[i] = k * 0.235 * Math.cos(a); o[i + 1] = 1.07 + y * 0.825; o[i + 2] = 0.37 - y * 0.565; } }
   }
   private blend(dt: number) {
-    const o = this.cur, t = this.tmp, T = this.T; if (this.standing) o.fill(0); else this.seat(o); for (let i = 0; i < 6; i++) this.hold[i] = o[LX + i];
+    const o = this.cur, t = this.tmp, T = this.T; if (this.standing) o.fill(0); else this.seat(o);
     for (const k in this.L) { const l = this.L[k as LayerId]; l.w = l.to > l.w ? Math.min(l.to, l.w + dt * l.rate) : Math.max(l.to, l.w - dt * l.rate); if (l.w <= 0) continue; t.set(o); l.f(t, T); const w = ease(l.w); for (let i = 0; i < N; i++) o[i] += (t[i] - o[i]) * w; }
     const a = this.one; if (a) { a.t += dt; if (a.t >= a.D) this.one = null; else { t.set(o); a.f(t, a.t / a.D); const w = Math.min(ease(a.t / 0.09), ease((a.D - a.t) / 0.2)); for (let i = 0; i < N; i++) o[i] += (t[i] - o[i]) * w; } }
-  }
-  /** Mô hình có khuỷu, có gối: chỉ đưa điểm đến, khớp giữa tự gập */
-  private limbs(v: KartView, up: number) {
-    const m = this.m, p = this.cur, f = this.one?.f; for (let i = 0; i < 2; i++) { const j = LX + i * 3, h = i * 3; m.hand[i].set(p[j], p[j + 1] + up, p[j + 2]).sub(v.body.position).applyQuaternion(qi); m.grip[i] = this.standing ? 0 : 1 - clamp(Math.hypot(p[j] - this.hold[h], p[j + 1] - this.hold[h + 1], p[j + 2] - this.hold[h + 2]) * 5, 0, 1); m.kick[i] = p[GL + i]; }
-    const flail = f === ACTS.stretch[1] || this.L.air.w + this.L.hit.w + this.L.clap.w > 0.5; m.open[0] = flail || f === ACTS.wave[1] || this.L.wait.w > 0.5; m.open[1] = flail; m.standing = this.standing; m.up = up; m.wild = this.L.hit.w + this.L.air.w * 0.5; m.T = this.T; v.limbs!(m);
   }
   step(dt: number) { this.T += dt; this.blend(dt); this.solve(dt); }
   private solve(dt: number) {
     const v = this.v, p = this.cur, T = this.T, b = v.build, S = this.s, up = v.lift + p[UP]; for (let i = 0; i < 6; i++) S[i].to(p[i], dt);
     // Thân xoay quanh hông, đầu gắn vào cổ nên đi theo thân
     q.setFromEuler(eu.set(S[BX].x, S[BY].x, S[BZ].x)); v.body.quaternion.copy(q); A.set(0, PIV * b[1], -0.2 * b[2]).applyQuaternion(q); v.body.position.set(-A.x, PIV + up - A.y, -0.2 - A.z);
-    A.set(0, v.neck?.[0] ?? NECK * b[1], v.neck?.[1] ?? 0.08).applyQuaternion(q); v.head.position.set(A.x, PIV + up + A.y, -0.2 + A.z); v.head.rotation.set(S[HX].x + S[BX].x * 0.4, S[HY].x + S[BY].x * 0.5, S[HZ].x + S[BZ].x * 0.45, 'YXZ');
+    A.set(0, NECK * b[1], 0.08).applyQuaternion(q); v.head.position.set(A.x, PIV + up + A.y, -0.2 + A.z); v.head.rotation.set(S[HX].x + S[BX].x * 0.4, S[HY].x + S[BY].x * 0.5, S[HZ].x + S[BZ].x * 0.45, 'YXZ');
     // Tay: xoay và co giãn cánh tay sao cho bàn tay chạm đúng điểm cần nắm
-    qi.copy(q).invert(); if (v.limbs) this.limbs(v, up); else { for (let i = 0; i < 2; i++) { const s = i ? -1 : 1, j = LX + i * 3, a = v.arms[i]; H.set(p[j], p[j + 1] + up, p[j + 2]).sub(v.body.position).applyQuaternion(qi); H.set(H.x / b[0] - SHOULDER[0] * s, H.y / b[1] - SHOULDER[1], H.z / b[2] - SHOULDER[2]); const l = H.length() || 1; a.quaternion.setFromUnitVectors(Z, H.divideScalar(l)); a.scale.z = clamp(l / REACH, 0.72, 2); }
-    v.legs.forEach((l, i) => { const s = i ? -1 : 1; l.rotation.set(v.legs.length > 1 ? p[GL + i] : 0, 0, v.bike && !this.standing ? s * 0.62 : 0); l.position.y = 0.66 + (this.standing ? p[UP] : 0); }); } v.rim.rotation.z = this.steer * 0.85;
+    qi.copy(q).invert(); for (let i = 0; i < 2; i++) { const s = i ? -1 : 1, j = LX + i * 3, a = v.arms[i]; H.set(p[j], p[j + 1] + up, p[j + 2]).sub(v.body.position).applyQuaternion(qi); H.set(H.x / b[0] - SHOULDER[0] * s, H.y / b[1] - SHOULDER[1], H.z / b[2] - SHOULDER[2]); const l = H.length() || 1; a.quaternion.setFromUnitVectors(Z, H.divideScalar(l)); a.scale.z = clamp(l / REACH, 0.72, 2); }
+    v.legs.forEach((l, i) => { const s = i ? -1 : 1; l.rotation.set(v.legs.length > 1 ? p[GL + i] : 0, 0, v.bike && !this.standing ? s * 0.62 : 0); l.position.y = 0.66 + (this.standing ? p[UP] : 0); }); v.rim.rotation.z = this.steer * 0.85;
     // Nét phụ: tai, khăn, đuôi trễ hơn thân một nhịp
     if (this.twitchAt < T) { this.twitch = 0.3; this.twitchAt = T + 2.4 + ((T * 7.3) % 3.4); } this.twitch = Math.max(0, this.twitch - dt); const air = this.L.air.w, hit = this.L.hit.w, flap = this.ears.to(this.pace * 0.34 + this.L.boost.w * 0.34 + S[BX].v * 0.05 + S[HX].v * 0.035 - air * 0.25 + this.L.lose.w * 0.5 + hit * Math.sin(T * 26) * 0.4, dt), open = this.splay.to(air * 0.75 + this.L.run.w * 0.2 + S[HZ].v * 0.02 + this.pace * 0.1, dt);
     v.ears.forEach((e, i) => { const s = i ? -1 : 1, tw = i === (Math.floor(T) & 1) ? Math.sin((this.twitch / 0.3) * Math.PI * 3) * 0.22 * (this.twitch > 0 ? 1 : 0) : 0, side = S[HZ].x * 0.25; if (v.ear === 'up') e.rotation.set(-flap - tw * 0.6, 0, -s * open * 0.35 - side + tw * s); else if (v.ear === 'hang') e.rotation.set(flap * 0.9, 0, s * Math.max(0, open + flap * 0.25) * 1.15 - side); else if (v.ear === 'side') e.rotation.set(0, s * flap * 0.9, s * open * 0.7 - s * this.L.lose.w * 0.4 + tw * s); else e.rotation.set(-flap * 0.6, 0, -side * 2 - S[HZ].v * 0.03); });
