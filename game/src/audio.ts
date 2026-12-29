@@ -1,7 +1,8 @@
 import { Rng } from './sim/math.ts';
 import type { Ev, Kart } from './sim/race.ts';
+import { banNhac } from './music/kho.ts';
 import type { CueType } from './render/feel.ts';
-/** Toàn bộ âm thanh và nhạc được tổng hợp tại chỗ, không dùng file thu sẵn. */
+/** Toàn bộ âm thanh và nhạc được tổng hợp tại chỗ, không dùng file thu sẵn. Nhạc từng đường đua nằm ở music/bai.ts; các bài dưới đây dành cho màn chính và để dự phòng. */
 export const PENTA = [0, 2, 4, 7, 9], MINOR = [0, 3, 5, 7, 10];
 interface Song { bpm: number; root: number; scale: number[]; seed: number; chords: number[]; lead: OscillatorType }
 export const SONGS: Record<string, Song> = {
@@ -9,23 +10,35 @@ export const SONGS: Record<string, Song> = {
   benthanh: { bpm: 146, root: 65, scale: PENTA, seed: 19, chords: [0, 7, 5, 0], lead: 'square' }, hoian: { bpm: 132, root: 57, scale: MINOR, seed: 42, chords: [0, 3, -2, 5], lead: 'triangle' },
   saigon: { bpm: 150, root: 62, scale: PENTA, seed: 64, chords: [0, 5, 7, -3], lead: 'square' }, taybac: { bpm: 152, root: 59, scale: MINOR, seed: 77, chords: [0, -4, 3, -2], lead: 'sawtooth' }, arena: { bpm: 160, root: 64, scale: PENTA, seed: 55, chords: [0, 0, 5, 7], lead: 'square' },
 };
+/** Âm lượng nhạc vùng miền, cho ngang nhạc màn chính */
+const MUC = 0.8;
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 export class Audio {
-  c: AudioContext | null = null; out!: GainNode; mus!: GainNode; sfx!: GainNode; noise!: AudioBuffer; song: Song | null = null; want = ''; step = 0; next = 0; mel: (number | null)[] = []; fast = 1; muted = false; vMus = 0.7; vSfx = 0.7;
+  c: AudioContext | null = null; out!: GainNode; mus!: GainNode; sfx!: GainNode; noise!: AudioBuffer; song: Song | null = null; want = ''; step = 0; next = 0; mel: (number | null)[] = []; nhanh = 1; dia: { s: AudioBufferSourceNode; g: GainNode } | null = null; luot = 0; muted = false; vMus = 0.7; vSfx = 0.7;
   eng = new Map<number, { o: OscillatorNode; o2: OscillatorNode; g: GainNode; f: BiquadFilterNode; s: AudioBufferSourceNode; sg: GainNode; sf: BiquadFilterNode }>(); lastTick = 0;
   unlock() {
     if (this.c) { if (this.c.state !== 'running') void this.c.resume(); return; }
     const c = (this.c = new AudioContext()); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.8; const k = c.createDynamicsCompressor(); this.out.connect(k).connect(c.destination);
     this.mus = c.createGain(); this.mus.gain.value = 0.43 * this.vMus; this.sfx = c.createGain(); this.sfx.gain.value = this.vSfx; this.mus.connect(this.out); this.sfx.connect(this.out);
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    setInterval(() => this.tick(), 40); if (this.want) this.play(this.want);
+    setInterval(() => this.tick(), 40); if (this.want) void this.play(this.want);
   }
 /** Mức 0–1, nghe được ngay cả khi đang chơi */
   levels(music: number, sfx: number, muted: boolean) { this.vMus = music; this.vSfx = sfx; this.muted = muted; if (!this.c) return; const t = this.c.currentTime; this.out.gain.setTargetAtTime(muted ? 0 : 0.8, t, 0.03); this.mus.gain.setTargetAtTime(0.43 * music, t, 0.03); this.sfx.gain.setTargetAtTime(sfx, t, 0.03); }
   tap(v = 0.14) { if (this.c) this.tone(780, this.c.currentTime, 0.05, 'triangle', v, this.sfx); }
+  /** Vòng cuối nhạc dồn lên */
+  get fast() { return this.nhanh; } set fast(v: number) { this.nhanh = v; if (this.dia && this.c) this.dia.s.playbackRate.setTargetAtTime(v, this.c.currentTime, 0.15); }
+  /** Dựng trước nhạc của đường đua trong lúc màn chờ còn hiện */
+  prepare(id: string) { if (typeof Worker !== 'undefined') void banNhac(id).catch(() => {}); }
   /** `wait`: giây chờ trước khi vào nhạc, chừa chỗ cho khúc báo thắng thua */
-  play(id: string, wait = 0) {
-    this.want = id; if (!this.c) return; const s = (this.song = SONGS[id] ?? SONGS.menu), r = new Rng(s.seed); this.step = 0; this.fast = 1; this.next = this.c.currentTime + 0.1 + wait;
+  async play(id: string, wait = 0) {
+    this.want = id; if (!this.c) return; const c = this.c, n = ++this.luot; this.song = null; this.nhanh = 1; if (this.dia) { const { s, g } = this.dia; g.gain.setTargetAtTime(0, c.currentTime, 0.12); s.stop(c.currentTime + 0.8); this.dia = null; }
+    if (id === 'menu' || typeof Worker === 'undefined') return this.old(id, wait);
+    const b = await banNhac(id).catch(() => null); if (n !== this.luot) return; if (!b) return this.old(id, wait);
+    const u = c.createBuffer(2, b.L.length, 44100), s = c.createBufferSource(), g = c.createGain(), t = c.currentTime + 0.05 + wait; u.copyToChannel(b.L, 0); u.copyToChannel(b.R, 1); s.buffer = u; s.loop = true; s.playbackRate.value = this.nhanh; g.gain.value = MUC; s.connect(g).connect(this.mus); s.start(t); this.dia = { s, g };
+  }
+  private old(id: string, wait: number) {
+    if (!this.c) return; const s = (this.song = SONGS[id] ?? SONGS.menu), r = new Rng(s.seed); this.step = 0; this.next = this.c.currentTime + 0.1 + wait;
     // Câu nhạc dạng A A' B A, bước đi liền bậc để dễ nghe
     const phrase = () => { let n = r.int(2, 6); return Array.from({ length: 16 }, (_, i) => { if (i % 4 && r.next() < 0.42) return null; n = Math.max(0, Math.min(9, n + r.pick([-2, -1, -1, 1, 1, 2]))); return n; }); };
     const A = phrase(), A2 = [...A.slice(0, 12), ...phrase().slice(12)], B = phrase(); this.mel = [...A, ...A2, ...B, ...A];

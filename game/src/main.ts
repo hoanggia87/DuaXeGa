@@ -182,7 +182,7 @@ interface Tally { drift: number; hits: number; items: number; top: number; from:
 let live: Kart[] = [], tally = new Map<number, Tally>();
 function startRace(intro = true) {
   const ps = list(), used = new Set<string>(ps.map((p) => p.char)), def = cup ? stages()[cup.i] : trackById(cfg.track); phase = 'race'; loading = true; acc = 0; fly = 0; live = [];
-  ui.set({ loading: { name: raceName().name, track: cfg.mode === 'rice' ? null : def.id, tip: TIPS[tipAt++ % TIPS.length], crew: ps.map((p) => p.char) }, intro: null, result: null, dialog: null, big: '', racers: [] }); refresh();
+  ui.set({ loading: { name: raceName().name, track: cfg.mode === 'rice' ? null : def.id, tip: TIPS[tipAt++ % TIPS.length], crew: ps.map((p) => p.char) }, intro: null, result: null, dialog: null, big: '', racers: [] }); refresh(); snd.prepare(cfg.mode === 'rice' ? 'arena' : def.theme);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (phase !== 'race') { loading = false; return; }
     const entrants: Entrant[] = [...bots(used, 8 - ps.length), ...ps.map((p) => ({ char: p.char, kart: p.kart, human: true, slot: p.slot, name: nameOf(p) }))]; fillCup(entrants);
@@ -191,7 +191,7 @@ function startRace(intro = true) {
     live = ps.map(kartOf).filter((k) => !!k); tally = new Map(live.map((k) => [k.id, { drift: 0, hits: 0, items: 0, top: 0, from: 0, lap: 0 }]));
     const racers: Racer[] = live.map((k) => ({ slot: k.e.slot, name: k.e.name, color: SLOT_COLORS[k.e.slot], touch: TOUCH && k.e.slot === KB })); ui.set({ loading: null, racers, track: info, ...curtain() });
     stat('level_start', { level_name: cfg.mode === 'rice' ? 'Giành Lúa' : def.name, game_mode: cup ? `Giải ${cupById(cup.id).name}` : cfg.mode === 'rice' ? 'Giành Lúa' : 'Đua nhanh', players: ps.length });
-    if (intro) startFly(); last = performance.now(); snd.play(cfg.mode === 'rice' ? 'arena' : def.theme);
+    if (intro) startFly(); last = performance.now(); void snd.play(cfg.mode === 'rice' ? 'arena' : def.theme);
   }));
 }
 function setPause(on: boolean) {

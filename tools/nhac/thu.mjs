@@ -1,0 +1,10 @@
+// Thử nhạc trong game thật: đủ bài cho mọi đường, đo âm lượng, đổi bài giữa chừng, vòng cuối, thợ hỏng thì dùng nhạc cũ. node tools/nhac/thu.mjs
+import assert from 'node:assert/strict'; import { open } from '../chrome.mjs'; import { TRACKS } from '../../game/src/sim/track.ts'; import { BAI } from '../../game/src/music/bai.ts';
+assert.deepEqual(TRACKS.map((t) => t.theme).filter((t) => !BAI.some((b) => b.id === t)), [], 'đường chưa có nhạc');
+const { browser, page, errs } = await open('http://localhost:4910', 900, 600), wait = (m) => new Promise((r) => setTimeout(r, m)); await page.waitForFunction(() => window.__g?.code); await page.keyboard.press('Tab'); await wait(300);
+const r = await page.evaluate(async (ids) => {
+  const s = __g.snd, zz = (m) => new Promise((r) => setTimeout(r, m)); s.unlock(); s.levels(1, 0, false); const an = s.c.createAnalyser(); an.fftSize = 32768; s.mus.connect(an); const b = new Float32Array(32768), rms = () => { an.getFloatTimeDomainData(b); return Math.sqrt(b.reduce((a, x) => a + x * x, 0) / b.length); }, tb = async (n) => { let e = 0; for (let i = 0; i < n; i++) { await zz(740); e += rms() ** 2; } return +Math.sqrt(e / n).toFixed(4); };
+  const o = { bai: {} }; void s.play('menu'); await zz(400); o.menu = await tb(5);
+  for (const id of ids) { const t = performance.now(); await s.play(id); o.bai[id] = [Math.round(performance.now() - t), +s.dia?.s.buffer.duration.toFixed(1)]; } await zz(900); o.vung = await tb(4);
+  void s.play('hanoi'); void s.play('saigon'); await s.play('menu'); await zz(4500); o.chongTre = !s.dia && !!s.song; await s.play('saigon'); s.fast = 1.14; await zz(900); o.nhanh = +s.dia.s.playbackRate.value.toFixed(2); await s.play('khongco'); o.duPhong = !s.dia && !!s.song; o.im = 0; void s.play('menu'); return o; }, BAI.map((b) => b.id));
+console.log(JSON.stringify(r)); assert.ok(r.chongTre && r.duPhong && r.nhanh > 1.12); assert.equal(Object.keys(r.bai).length, BAI.length); assert.ok(Object.values(r.bai).every((x) => x[1] > 45)); assert.deepEqual(errs, []); console.log('nhạc vùng miền: đạt'); await browser.close(); process.exit(0);
