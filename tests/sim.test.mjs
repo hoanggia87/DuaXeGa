@@ -62,3 +62,8 @@ test('người chơi không có nút lùi: đâm đầu vào rào hay rào sân 
     assert.ok(worst < 3, `${mode} góc ${ang.toFixed(2)} lái ${x}: kẹt ${worst.toFixed(1)} giây`);
   }
 });
+test('gói quà bị lấy thì 1 giây sau hiện lại', () => {
+  const r = new Race({ mode: 'race', track: TRACKS[0], laps: 3, diff: 'easy', seed: 7, entrants: bots(1) }), b = r.boxes[0], k = r.karts[0];
+  r.karts = [k]; Object.assign(k, { x: b.x, y: b.y, z: b.z }); r.pickups(1 / 60); assert.ok(b.cd > 0, 'lấy được quà'); k.x += 500;
+  let s = 0; while (b.cd > 0) { r.pickups(1 / 60); s += 1 / 60; assert.ok(s < 3); } assert.ok(Math.abs(s - 1) < 0.05, `hiện lại sau ${s.toFixed(2)} s`);
+});

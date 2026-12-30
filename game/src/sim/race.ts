@@ -40,6 +40,8 @@ export class Kart {
 }
 export interface Coconut { x: number; y: number; z: number; h: number; i: number; owner: number; target: number; life: number }
 export interface Mud { x: number; y: number; z: number; owner: number; t: number }
+/** Gói quà bị lấy thì bao nhiêu giây sau hiện lại */
+export const HIEN_LAI = 1;
 export interface Ducks { x: number; y: number; z: number; rx: number; rz: number; w: number; owner: number; t: number; /** loài, thứ tự trong HERD */ kind: number; /** đang ở đoạn nào của đường đi qua lại */ ph: number }
 export interface Box { x: number; y: number; z: number; s: number; d: number; cd: number }
 export interface Rice { x: number; z: number; t: number }
@@ -229,7 +231,7 @@ export class Race {
   pickups(dt: number) {
     for (const b of this.boxes) {
       if (b.cd > 0) { b.cd -= dt; continue; }
-      for (const k of this.karts) if ((k.x - b.x) ** 2 + (k.z - b.z) ** 2 < 5.3 && Math.abs(k.y - b.y) < 3 && !k.finished) { b.cd = 5; if (!k.item && k.roll <= 0) k.roll = 1; this.emit('slot', k); break; }
+      for (const k of this.karts) if ((k.x - b.x) ** 2 + (k.z - b.z) ** 2 < 5.3 && Math.abs(k.y - b.y) < 3 && !k.finished) { b.cd = HIEN_LAI; if (!k.item && k.roll <= 0) k.roll = 1; this.emit('slot', k); break; }
     }
     for (let i = this.rices.length - 1; i >= 0; i--) {
       const r = this.rices[i]; r.t += dt; if (r.t < 0) continue;
